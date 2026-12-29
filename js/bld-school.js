@@ -19,25 +19,35 @@ function schoolSpec(b) {
   };
 }
 
-function drawSchoolPanes(ctx, cx, cy, sp, lit) {
+function drawSchoolPanes(ctx, cx, cy, sp, lit, seed = 1) {
   const rx = sp.f * TW, ry = sp.f * TH;
   const W = [cx - rx, cy], S = [cx, cy + ry], E = [cx + rx, cy];
-  const fill = lit ? '#ffe193' : '#9ac6d6';
-  const fr = lit ? 'rgba(100,64,30,.68)' : sp.frame;
+  const fill = lit ? '#ffc96a' : '#9ac6d6';
+  const fr = lit ? 'rgba(96,60,28,.62)' : sp.frame;
+  const sn = ((seed >>> 0) % 9973) + 1;
+  let wi = 0;
+  // در شب حدود دوسوم پنجره‌های مدرسه روشن‌اند.
+  const on = () => !lit || hash2(sn, wi * 9 + 5, 59) < 0.66;
   const cols = [[0.065, 0.185], [0.235, 0.355], [0.645, 0.765], [0.815, 0.935]];
   for (const [t0, t1] of cols) {
-    for (const [h0, h1] of [[8, 14.5], [19.4, 25]]) pane(ctx, W, S, t0, t1, h0, h1, lit, { fill, frame: fr, lw: 1.05 });
+    for (const [h0, h1] of [[8, 14.5], [19.4, 25]]) {
+      if (on()) pane(ctx, W, S, t0, t1, h0, h1, lit, { fill, frame: fr, lw: 1.05 });
+      wi++;
+    }
   }
   const rcols = [[0.06, 0.18], [0.23, 0.35], [0.40, 0.52], [0.57, 0.69], [0.74, 0.86]];
   for (const [t0, t1] of rcols) {
-    for (const [h0, h1] of [[8, 14.5], [19.4, 25]]) pane(ctx, S, E, t0, t1, h0, h1, lit, { fill, frame: fr, lw: 1.05 });
+    for (const [h0, h1] of [[8, 14.5], [19.4, 25]]) {
+      if (on()) pane(ctx, S, E, t0, t1, h0, h1, lit, { fill, frame: fr, lw: 1.05 });
+      wi++;
+    }
   }
   // پنجره‌های برج ساعت
   const tf = sp.towerF, trx = tf * TW, try_ = tf * TH;
   const baseY = cy - sp.h - 10.2;
   const TW_ = [cx - trx, baseY], TS_ = [cx, baseY + try_], TE_ = [cx + trx, baseY];
   const top = baseY - sp.towerH;
-  const tPaneFill = lit ? '#ffe193' : '#8fbfd2';
+  const tPaneFill = lit ? '#ffc96a' : '#8fbfd2';
   const qs = [[0.22, 0.78]];
   // پنجره‌های عمودی برج (مستقیم روی دو وجه)
   for (const [A, B] of [[TW_, TS_], [TS_, TE_]]) {
@@ -109,9 +119,9 @@ function drawSchool(ctx, b, cx, cy, opts = {}) {
 
   if (lit) {
     ctx.save();
-    ctx.shadowColor = 'rgba(255,200,94,.92)';
-    ctx.shadowBlur = 9;
-    drawSchoolPanes(ctx, cx, cy, sp, true);
+    ctx.shadowColor = 'rgba(255,188,82,.6)';
+    ctx.shadowBlur = 6;
+    drawSchoolPanes(ctx, cx, cy, sp, true, b.seed);
     ctx.restore();
     drawSchoolClock(ctx, cx, cy, sp, true);
     // چراغ بالای در

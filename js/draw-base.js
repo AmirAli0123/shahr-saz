@@ -118,8 +118,8 @@ function wallQuad(ctx, A, B, t0, t1, h0, h1, fill, stroke, lw = 1) {
 }
 
 function pane(ctx, A, B, t0, t1, h0, h1, lit, opts = {}) {
-  const fill = lit ? '#ffe490' : (opts.fill || '#95c2d4');
-  const frame = lit ? 'rgba(104,68,32,.72)' : (opts.frame || '#6c5039');
+  const fill = lit ? '#ffcf70' : (opts.fill || '#95c2d4');
+  const frame = lit ? 'rgba(96,60,28,.62)' : (opts.frame || '#6c5039');
   wallQuad(ctx, A, B, t0, t1, h0, h1, fill, frame, opts.lw || 1.05);
   const p0 = lerpPt(A, B, t0), p1 = lerpPt(A, B, t1);
   const tm = (t0 + t1) / 2;

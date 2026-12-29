@@ -66,15 +66,15 @@ function drawNightRoadLamps(ctx) {
       const p = cellWorld(x, y);
       const side = hash2(x, y, 983) > 0.5 ? 1 : -1;
       const lx = p.x + side * 16, ly = p.y - 3;
-      const g = ctx.createRadialGradient(lx, ly, 1, lx, ly, 34);
-      g.addColorStop(0, 'rgba(255,214,132,.42)');
-      g.addColorStop(0.4, 'rgba(255,196,110,.16)');
+      const g = ctx.createRadialGradient(lx, ly, 1, lx, ly, 32);
+      g.addColorStop(0, 'rgba(255,210,124,.3)');
+      g.addColorStop(0.4, 'rgba(255,194,106,.1)');
       g.addColorStop(1, 'rgba(255,190,100,0)');
       ctx.fillStyle = g;
       ctx.beginPath();
-      ctx.arc(lx, ly, 34, 0, TAU);
+      ctx.arc(lx, ly, 32, 0, TAU);
       ctx.fill();
-      fillCircle(ctx, lx, ly, 1.8, 'rgba(255,236,188,.95)');
+      fillCircle(ctx, lx, ly, 1.6, 'rgba(255,238,196,.92)');
     }
   }
 }
@@ -354,7 +354,7 @@ function drawScene() {
     ctx.save();
     ctx.translate(View.camX, View.camY);
     ctx.scale(View.zoom, View.zoom);
-    ctx.globalCompositeOperation = 'lighter';
+    ctx.globalCompositeOperation = 'screen';
     ctx.globalAlpha = nightA;
     drawNightRoadLamps(ctx);
     drawSceneObjects(ctx, true);

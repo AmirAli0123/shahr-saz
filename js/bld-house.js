@@ -38,9 +38,9 @@ function drawHouse(ctx, b, cx, cy, opts = {}) {
 
   if (lit) {
     ctx.save();
-    ctx.shadowColor = 'rgba(255,202,92,.95)';
-    ctx.shadowBlur = 9;
-    drawHousePanes(ctx, cx, cy, lvl, f, h, true, accent, roof, frame);
+    ctx.shadowColor = 'rgba(255,186,84,.55)';
+    ctx.shadowBlur = 5;
+    drawHousePanes(ctx, cx, cy, lvl, f, h, true, accent, roof, frame, s);
     ctx.restore();
     return;
   }
@@ -68,7 +68,7 @@ function drawHouse(ctx, b, cx, cy, opts = {}) {
     wallQuad(ctx, g.S, B, 0, 1, 20.2, 21.5, shade(wall, -0.13), null, 0);
   }
 
-  drawHousePanes(ctx, cx, cy, lvl, f, h, false, accent, roof, frame);
+  drawHousePanes(ctx, cx, cy, lvl, f, h, false, accent, roof, frame, s);
 
   // در ورودی
   const doorH = lvl === 1 ? 15 : 15.5;
@@ -113,7 +113,7 @@ function drawHouse(ctx, b, cx, cy, opts = {}) {
 }
 
 /* پنجره‌های خانه؛ هم در حالت روز و هم برای نورپردازی شب */
-function drawHousePanes(ctx, cx, cy, lvl, f, h, lit, accent, roof, frame) {
+function drawHousePanes(ctx, cx, cy, lvl, f, h, lit, accent, roof, frame, seed = 1) {
   const p = cellWorld(0, 0); // فقط برای هم‌شکلی امضا
   void p;
   // مختصات پایه‌ی دیوارها بدون نیاز به شیء منشور
@@ -121,12 +121,17 @@ function drawHousePanes(ctx, cx, cy, lvl, f, h, lit, accent, roof, frame) {
   // مرکز کاشی در مختصات واقعی ورودی است
   const W = [cx - rx, cy], S = [cx, cy + ry], E = [cx + rx, cy];
   const A = S, B = E, LA = W;
-  const fill = lit ? '#ffe490' : '#98c4d5';
-  const fr = lit ? 'rgba(104,68,32,.72)' : frame;
+  const fill = lit ? '#ffc664' : '#98c4d5';
+  const fr = lit ? 'rgba(96,60,28,.62)' : frame;
+  // در شب همه‌ی پنجره‌ها روشن نیستند؛ هر خانه الگوی نورپردازی خودش را دارد:
+  // بعضی خانه‌ها کاملاً خاموش‌اند و بعضی فقط یکی دو پنجره‌ی روشن دارند.
+  const sn = ((seed >>> 0) % 9973) + 1;
+  const awake = hash2(sn, 5, 29) < 0.72;
+  const on = i => !lit || (i === 0 ? awake : awake && hash2(sn, i * 7 + 3, 31) < 0.36);
 
   if (lvl === 1) {
-    pane(ctx, LA, S, 0.26, 0.68, 8, 18, lit, { fill, frame: fr });
-    pane(ctx, S, E, 0.6, 0.86, 8, 18, lit, { fill, frame: fr });
+    if (on(0)) pane(ctx, LA, S, 0.26, 0.68, 8, 18, lit, { fill, frame: fr });
+    if (on(1)) pane(ctx, S, E, 0.6, 0.86, 8, 18, lit, { fill, frame: fr });
     if (!lit) {
       // جعبه‌ی گل زیر پنجره
       wallQuad(ctx, LA, S, 0.23, 0.71, 4.5, 6.9, '#5b8e56', 'rgba(35,65,35,.3)', 0.8);
@@ -137,10 +142,10 @@ function drawHousePanes(ctx, cx, cy, lvl, f, h, lit, accent, roof, frame) {
       }
     }
   } else if (lvl === 2) {
-    pane(ctx, LA, S, 0.25, 0.67, 8, 17, lit, { fill, frame: fr });
-    pane(ctx, LA, S, 0.25, 0.67, 25, 34, lit, { fill, frame: fr });
-    pane(ctx, S, E, 0.58, 0.86, 8, 17, lit, { fill, frame: fr });
-    pane(ctx, S, E, 0.27, 0.82, 25, 34, lit, { fill, frame: fr });
+    if (on(0)) pane(ctx, LA, S, 0.25, 0.67, 8, 17, lit, { fill, frame: fr });
+    if (on(1)) pane(ctx, LA, S, 0.25, 0.67, 25, 34, lit, { fill, frame: fr });
+    if (on(2)) pane(ctx, S, E, 0.58, 0.86, 8, 17, lit, { fill, frame: fr });
+    if (on(3)) pane(ctx, S, E, 0.27, 0.82, 25, 34, lit, { fill, frame: fr });
     if (!lit) {
       wallQuad(ctx, LA, S, 0.22, 0.7, 4.5, 6.8, '#5b8e56', 'rgba(35,65,35,.3)', 0.8);
       for (let i = 0; i < 4; i++) {
@@ -153,9 +158,14 @@ function drawHousePanes(ctx, cx, cy, lvl, f, h, lit, accent, roof, frame) {
   } else {
     const rows = [[10, 19], [28, 37], [46, 55]];
     const cols = [[0.16, 0.40], [0.60, 0.84]];
+    let wi = 0;
     for (const [h0, h1] of rows) {
-      for (const [t0, t1] of cols) pane(ctx, LA, S, t0, t1, h0, h1, lit, { fill, frame: fr, lw: 1.15 });
-      pane(ctx, S, E, 0.60, 0.84, h0, h1, lit, { fill, frame: fr, lw: 1.15 });
+      for (const [t0, t1] of cols) {
+        if (on(wi)) pane(ctx, LA, S, t0, t1, h0, h1, lit, { fill, frame: fr, lw: 1.15 });
+        wi++;
+      }
+      if (on(wi)) pane(ctx, S, E, 0.60, 0.84, h0, h1, lit, { fill, frame: fr, lw: 1.15 });
+      wi++;
     }
     if (!lit) {
       // تزئین بالای کادر پنجره‌ها با لهجه‌ی رنگی

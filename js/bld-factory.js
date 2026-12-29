@@ -67,11 +67,14 @@ function drawChimney(ctx, bx, by, ch) {
   ctx.stroke();
 }
 
-function drawFactoryPanes(ctx, cx, cy, lvl, f, h, lit, frame) {
+function drawFactoryPanes(ctx, cx, cy, lvl, f, h, lit, frame, seed = 1) {
   const rx = f * TW, ry = f * TH;
   const W = [cx - rx, cy], S = [cx, cy + ry], E = [cx + rx, cy];
-  const fill = lit ? '#ffd985' : '#9cc5d2';
-  const fr = lit ? 'rgba(92,58,28,.65)' : frame;
+  const fill = lit ? '#ffcb6c' : '#9cc5d2';
+  const fr = lit ? 'rgba(96,60,28,.62)' : frame;
+  const sn = ((seed >>> 0) % 9973) + 1;
+  let wi = 0;
+  const on = () => !lit || hash2(sn, wi * 11 + 3, 53) < 0.7;
   let rows, leftCols, rightCols;
   if (lvl === 1) {
     rows = [[9, 17]];
@@ -87,19 +90,25 @@ function drawFactoryPanes(ctx, cx, cy, lvl, f, h, lit, frame) {
     rightCols = [[0.62, 0.73], [0.77, 0.88]];
   }
   for (const [h0, h1] of rows) {
-    for (const [t0, t1] of leftCols) pane(ctx, W, S, t0, t1, h0, h1, lit, { fill, frame: fr, lw: 1 });
-    for (const [t0, t1] of rightCols) pane(ctx, S, E, t0, t1, h0, h1, lit, { fill, frame: fr, lw: 1 });
+    for (const [t0, t1] of leftCols) {
+      if (on()) pane(ctx, W, S, t0, t1, h0, h1, lit, { fill, frame: fr, lw: 1 });
+      wi++;
+    }
+    for (const [t0, t1] of rightCols) {
+      if (on()) pane(ctx, S, E, t0, t1, h0, h1, lit, { fill, frame: fr, lw: 1 });
+      wi++;
+    }
   }
 }
 
 function drawFactoryMonitor(ctx, cx, baseY, spec, pal, lit) {
   const g = prism(ctx, cx, baseY, spec.monF, spec.monH, pal, { highlight: false });
-  const glass = lit ? '#ffe08c' : '#8fc0d0';
-  const fr = lit ? 'rgba(92,58,28,.65)' : '#5f4a3b';
+  const glass = lit ? '#ffcb6c' : '#8fc0d0';
+  const fr = lit ? 'rgba(96,60,28,.62)' : '#5f4a3b';
   ctx.save();
   if (lit) {
-    ctx.shadowColor = 'rgba(255,196,90,.9)';
-    ctx.shadowBlur = 8;
+    ctx.shadowColor = 'rgba(255,188,82,.6)';
+    ctx.shadowBlur = 5;
   }
   for (let i = 0; i < 3; i++) {
     const t0 = 0.08 + i * 0.3, t1 = t0 + 0.22;
@@ -137,17 +146,17 @@ function drawFactory(ctx, b, cx, cy, opts = {}) {
 
   if (lit) {
     ctx.save();
-    ctx.shadowColor = 'rgba(255,198,92,.92)';
-    ctx.shadowBlur = 9;
-    drawFactoryPanes(ctx, cx, cy, lvl, f, h, true, frame);
+    ctx.shadowColor = 'rgba(255,188,82,.6)';
+    ctx.shadowBlur = 6;
+    drawFactoryPanes(ctx, cx, cy, lvl, f, h, true, frame, s);
     drawFactoryMonitor(ctx, cx, cy - h + 1, spec, { left: roofC, right: shade(roofC, -0.14), top: shade(roofC, 0.06) }, true);
     ctx.restore();
     // چراغ قرمز دودکش‌ها
     for (const ch of spec.ch) {
       const bx = cx + ch.x, by = cy + ch.baseY - ch.h - 1.2;
       ctx.save();
-      ctx.shadowColor = 'rgba(255,96,72,.95)';
-      ctx.shadowBlur = 10;
+      ctx.shadowColor = 'rgba(255,96,72,.9)';
+      ctx.shadowBlur = 9;
       fillCircle(ctx, bx, by, 2.1, 'rgba(255,124,94,.95)');
       ctx.restore();
       fillCircle(ctx, bx, by, 1.1, '#fff0d2');

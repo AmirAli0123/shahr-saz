@@ -5,7 +5,7 @@
    ============================================================ */
 const N = 20;
 const TW = 68, TH = 34, HW = 34, HH = 17;
-const DAY_SECONDS = 16;          // طول یک شبانه‌روز در سرعت عادی
+const DAY_SECONDS = 22;          // طول یک شبانه‌روز در سرعت عادی
 const START_HOUR = 9;
 const SAVE_KEY = 'shahr_saz_tapehsabz_v1';
 const START_MONEY = 1450;
@@ -197,15 +197,15 @@ function displayName(b) {
   return def.name;
 }
 
-/* روز‌آوری بر اساس ساعت (۰ تا ۲۴) */
+/* روز‌آوری بر اساس ساعت (۰ تا ۲۴) — غروب دیرتر شروع می‌شود تا روز طولانی‌تر باشد */
 function skyState(hour) {
   const h = ((hour % 24) + 24) % 24;
   const smooth = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
   const night = h >= 12
-    ? smooth(18.2, 20.6, h)
-    : 1 - smooth(4.6, 6.8, h);
-  const dusk = (h >= 12 ? smooth(16.8, 19.2, h) * (1 - smooth(19.6, 21.2, h)) : smooth(4.8, 6.2, h) * (1 - smooth(6.2, 8.0, h)));
-  const dawn = (h >= 0 && h < 12) ? smooth(4.6, 6.4, h) * (1 - smooth(6.6, 8.4, h)) : 0;
-  const sunT = h >= 6 && h <= 18.5 ? (h - 6) / 12.5 : -1;
+    ? smooth(20.0, 22.2, h)
+    : 1 - smooth(4.8, 7.0, h);
+  const dusk = (h >= 12 ? smooth(18.6, 20.8, h) * (1 - smooth(21.2, 22.8, h)) : smooth(4.6, 6.2, h) * (1 - smooth(6.4, 8.2, h)));
+  const dawn = (h >= 0 && h < 12) ? smooth(4.8, 6.4, h) * (1 - smooth(6.6, 8.4, h)) : 0;
+  const sunT = h >= 6.2 && h <= 20.0 ? (h - 6.2) / 13.8 : -1;
   return { night, dusk, dawn, sunT };
 }

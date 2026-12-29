@@ -160,16 +160,16 @@ function drawPower(ctx, b, cx, cy, opts = {}) {
   const lit = !!opts.lightsOnly;
   const sp = powerSpec(b);
   const f = sp.f, h = sp.h, rx = sp.rx, ry = sp.ry, wall = sp.wall;
-  const g = prism(ctx, cx, cy, f, h, { left: wall, right: shade(wall, -0.15), top: shade(wall, 0.06) });
-  const W = g.W, S = g.S, E = g.E;
 
   if (lit) {
+    // در پاس نورپردازی شب فقط پنجره‌ها و چراغ‌ها کشیده می‌شوند؛
+    // بدنه‌ی ساختمان نباید اینجا رسم شود (وگرنه با ترکیب نوری سفید می‌شود).
     ctx.save();
-    ctx.shadowColor = 'rgba(255,198,92,.92)';
-    ctx.shadowBlur = 9;
+    ctx.shadowColor = 'rgba(255,196,88,.72)';
+    ctx.shadowBlur = 6;
     drawPowerPanes(ctx, cx, cy, sp, true);
     ctx.restore();
-    drawLightningBadge(ctx, cx - rx + (S[0] - W[0]) * 0.83, cy - 12.8, 1.02, 'rgba(255,206,110,.95)', 'rgba(255,230,160,.4)');
+    drawLightningBadge(ctx, cx - rx * 0.17, cy - 12.8, 1.02, 'rgba(255,206,110,.9)', 'rgba(255,230,160,.4)');
     drawCoolingTower(ctx, cx + sp.tower.x, cy + sp.tower.baseY, sp.tower, true);
     drawPowerStack(ctx, cx + sp.stack.x, cy + sp.stack.baseY, sp.stack, true);
     return;
@@ -183,6 +183,8 @@ function drawPower(ctx, b, cx, cy, opts = {}) {
   drawCoolingTower(ctx, cx + sp.tower.x, cy + sp.tower.baseY, sp.tower, false);
 
   // سالن توربین
+  const g = prism(ctx, cx, cy, f, h, { left: wall, right: shade(wall, -0.15), top: shade(wall, 0.06) });
+  const W = g.W, S = g.S, E = g.E;
   wallQuad(ctx, W, S, 0, 1, 0, 3.4, shade(wall, -0.22), null, 0);
   wallQuad(ctx, S, E, 0, 1, 0, 3.4, shade(wall, -0.3), null, 0);
   wallQuad(ctx, W, S, 0, 1, h - 2.0, h, shade(wall, 0.16), 'rgba(55,45,35,.18)', 0.8);

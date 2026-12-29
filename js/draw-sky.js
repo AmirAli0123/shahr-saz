@@ -109,7 +109,7 @@ function drawSky(ctx, w, h, sky, time) {
 
   // ماه
   if (sky.night > 0.1) {
-    const nightT = clamp(((state.hour - 18 + 24) % 24) / 12, 0, 1);
+    const nightT = clamp(((state.hour - 20 + 24) % 24) / 10, 0, 1);
     const mx = w * (0.16 + 0.68 * nightT);
     const my = h * (0.27 - 0.13 * Math.sin(nightT * Math.PI));
     ctx.save();

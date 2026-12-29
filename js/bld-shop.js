@@ -40,12 +40,12 @@ function drawShopSigns(ctx, W, S, E, lvl, accent, lit) {
   }
 }
 
-function drawShopPanes(ctx, cx, cy, lvl, f, h, lit, accent, frame) {
+function drawShopPanes(ctx, cx, cy, lvl, f, h, lit, accent, frame, seed = 1) {
   const rx = f * TW, ry = f * TH;
   const W = [cx - rx, cy], S = [cx, cy + ry], E = [cx + rx, cy];
   const glass = lvl === 3 ? '#b6dbe7' : '#9bc7d8';
-  const fill = lit ? '#ffe490' : glass;
-  const fr = lvl === 3 ? (lit ? 'rgba(96,72,42,.62)' : 'rgba(238,248,250,.75)') : (lit ? 'rgba(104,68,32,.72)' : frame);
+  const fill = lit ? '#ffcf70' : glass;
+  const fr = lvl === 3 ? (lit ? 'rgba(96,68,40,.6)' : 'rgba(238,248,250,.75)') : (lit ? 'rgba(96,60,28,.62)' : frame);
 
   function goods(A, B, t0, t1, h0) {
     if (lit) return;
@@ -77,10 +77,16 @@ function drawShopPanes(ctx, cx, cy, lvl, f, h, lit, accent, frame) {
     goods(S, E, 0.50, 0.90, 7);
     const rows = [[22.2, 31.2], [37.2, 46.2], [51.2, 60.2]];
     const cols = [0.10, 0.30, 0.50, 0.70];
+    const sn = ((seed >>> 0) % 9973) + 1;
+    let wi = 0;
     for (const [h0, h1] of rows) {
       for (const t0 of cols) {
-        pane(ctx, W, S, t0, t0 + 0.165, h0, h1, lit, { fill, frame: fr, lw: 1 });
-        pane(ctx, S, E, t0, t0 + 0.165, h0, h1, lit, { fill, frame: fr, lw: 1 });
+        // در شب همه‌ی پنجره‌های برج روشن نیستند؛ حدود دوسومشان نور دارند.
+        if (!lit || hash2(sn, wi * 13 + 7, 41) < 0.62) {
+          pane(ctx, W, S, t0, t0 + 0.165, h0, h1, lit, { fill, frame: fr, lw: 1 });
+          pane(ctx, S, E, t0, t0 + 0.165, h0, h1, lit, { fill, frame: fr, lw: 1 });
+        }
+        wi++;
       }
     }
   }
@@ -116,15 +122,15 @@ function drawShop(ctx, b, cx, cy, opts = {}) {
 
   if (lit) {
     ctx.save();
-    ctx.shadowColor = 'rgba(255,202,92,.95)';
-    ctx.shadowBlur = 9;
+    ctx.shadowColor = 'rgba(255,192,86,.6)';
+    ctx.shadowBlur = 6;
     const rx = f * TW, ry = f * TH;
-    drawShopPanes(ctx, cx, cy, lvl, f, h, true, accent, frame);
+    drawShopPanes(ctx, cx, cy, lvl, f, h, true, accent, frame, s);
     drawShopSigns(ctx, [cx - rx, cy], [cx, cy + ry], [cx + rx, cy], lvl, accent, true);
     if (lvl === 3) {
       const blink = 0.55 + 0.45 * Math.sin(View.time * 3.1);
-      ctx.shadowColor = 'rgba(255,110,90,.9)';
-      ctx.shadowBlur = 8;
+      ctx.shadowColor = 'rgba(255,110,90,.85)';
+      ctx.shadowBlur = 7;
       fillCircle(ctx, cx + 9, cy - h - 19, 1.8, `rgba(255,120,96,${0.55 + 0.45 * blink})`);
     }
     ctx.restore();

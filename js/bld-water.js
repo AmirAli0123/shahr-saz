@@ -36,11 +36,11 @@ function drawWaterPumpHouse(ctx, cx, cy, sp, lit) {
   const pal = { left: wall, right: shade(wall, -0.14), top: shade(wall, 0.08) };
   if (lit) {
     ctx.save();
-    ctx.shadowColor = 'rgba(255,199,94,.92)';
-    ctx.shadowBlur = 8;
+    ctx.shadowColor = 'rgba(255,188,82,.6)';
+    ctx.shadowBlur = 5;
     const W = [cx - rx, cy], S = [cx, cy + ry], E = [cx + rx, cy];
-    pane(ctx, W, S, 0.16, 0.56, 7.5, 13.4, true, { fill: '#ffe18f', frame: 'rgba(92,62,32,.65)', lw: 0.95 });
-    pane(ctx, S, E, 0.24, 0.46, 5.8, 10.2, true, { fill: '#ffe18f', frame: 'rgba(92,62,32,.65)', lw: 0.95 });
+    pane(ctx, W, S, 0.16, 0.56, 7.5, 13.4, true, { fill: '#ffcf70', frame: 'rgba(96,60,28,.62)', lw: 0.95 });
+    pane(ctx, S, E, 0.24, 0.46, 5.8, 10.2, true, { fill: '#ffcf70', frame: 'rgba(96,60,28,.62)', lw: 0.95 });
     ctx.restore();
     fillCircle(ctx, cx + rx * 0.06, cy + ry * 0.62 - 15.4, 1.7, '#ffe7a8');
     return;

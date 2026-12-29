@@ -66,10 +66,10 @@ function drawPark(ctx, b, cx, cy, opts = {}) {
   if (lit) {
     const lx = lamp[0], ly = lamp[1] - 20;
     ctx.save();
-    ctx.shadowColor = 'rgba(255,206,102,.98)';
-    ctx.shadowBlur = 14;
-    fillCircle(ctx, lx, ly, 4.2, '#ffe7a6');
-    fillCircle(ctx, lx, ly, 2.2, '#fff9df');
+    ctx.shadowColor = 'rgba(255,196,92,.7)';
+    ctx.shadowBlur = 9;
+    fillCircle(ctx, lx, ly, 3.6, '#ffdf9a');
+    fillCircle(ctx, lx, ly, 1.9, '#fff3d4');
     ctx.restore();
     return;
   }
