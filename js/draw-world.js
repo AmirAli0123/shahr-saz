@@ -8,6 +8,7 @@ function drawBuilding(ctx, b, cx, cy, opts = {}) {
     case 'house': drawHouse(ctx, b, cx, cy, opts); break;
     case 'shop': drawShop(ctx, b, cx, cy, opts); break;
     case 'factory': drawFactory(ctx, b, cx, cy, opts); break;
+    case 'mine': drawMine(ctx, b, cx, cy, opts); break;
     case 'park': drawPark(ctx, b, cx, cy, opts); break;
     case 'school': drawSchool(ctx, b, cx, cy, opts); break;
     case 'power': drawPower(ctx, b, cx, cy, opts); break;
@@ -24,6 +25,10 @@ function buildingHeight(b) {
     case 'factory': {
       const sp = factorySpec(b);
       return sp.h + sp.monH + 30;
+    }
+    case 'mine': {
+      const sp = mineSpec(b);
+      return sp.h1 + sp.h2 + sp.headH + 30;
     }
     case 'park': return 46;
     case 'school': return 92;
@@ -54,6 +59,10 @@ function smokePointsFor(b, cx, cy) {
     const tw = sp.tower, st = sp.stack;
     pts.push({ x: cx + tw.x, y: cy + tw.baseY - tw.h + 2, tint: '#f2f2ee', strength: 1.28 });
     pts.push({ x: cx + st.x, y: cy + st.baseY - st.h - 1, tint: '#d9d4cb', strength: 0.78 });
+  } else if (b.type === 'mine') {
+    // گرد و غبار سبک از بالای صخره‌ی معدن
+    const sp = mineSpec(b);
+    pts.push({ x: cx + sp.ux + sp.rx * 0.34, y: cy + sp.uy - sp.h2 - 2, tint: '#cfc4b4', strength: sp.lvl >= 3 ? 0.86 : 0.66 });
   }
   return pts;
 }
@@ -65,9 +74,10 @@ function emitAmbientFx(dt) {
   const rateMul = (typeof Perf !== 'undefined' && Perf.lite) ? 0.55 : 1; // حالت بهینه: دود کمتر
   for (let i = 0; i < state.grid.length; i++) {
     const b = state.grid[i].b;
-    if (!b || (b.type !== 'factory' && b.type !== 'power')) continue;
+    if (!b || (b.type !== 'factory' && b.type !== 'power' && b.type !== 'mine')) continue;
     let rate;
     if (b.type === 'factory') rate = b.level >= 3 ? 2.2 : (b.level === 2 ? 1.65 : 1.15);
+    else if (b.type === 'mine') rate = b.level >= 3 ? 1.35 : (b.level === 2 ? 1.0 : 0.72);
     else rate = 1.75;
     let acc = (smokeTimers.get(b.id) || 0) + step * rate * rateMul;
     while (acc >= 1) {
@@ -94,6 +104,9 @@ const CAR_COLORS = [
 const CAR_KINDS = ['sedan', 'sedan', 'sedan', 'hatch', 'hatch', 'taxi', 'van', 'suv', 'pickup'];
 const RB_R = 0.325;      // شعاع خط گردش میدان (بر حسب کاشی؛ با RB_OUTER/RB_ISLAND در terrain.js هم‌خوان است)
 const LANE_OFF = 4.0;    // فاصله‌ی خط عبور از محور (پیکسل جهان؛ رانندگی راست‌رو)
+const CAR_GAP = 0.3;     // فاصله‌ی ایمن بین خودروها (بر حسب کاشی)
+const CAR_ZONE = 0.2;    // ناحیه‌ی جعبه‌ی تقاطع در دو سر هر یال
+const JAM_WAIT = 7;      // بعد از این مقدار انتظار، خودرو برای باز کردن قفل ترافیک وارد تقاطع می‌شود
 
 function isoUV(u, v) {
   return { x: (u - v) * HW, y: (u + v + 1) * HH };
@@ -107,8 +120,11 @@ const Traffic = {
   cars: [],
   startEdges: [],
   poles: [],
-  syncTimer: 0,
+  spawnTimer: 0,
   desired: null,
+  fleetRng: null,
+  fleetKey: '',
+  boxCount: 0,
 
   rebuild() {
     this.builtRoadVersion = roadVersion;
@@ -132,48 +148,91 @@ const Traffic = {
         }
       }
     }
-    // حذف خودروهای یتیم (روی جاده‌ای که دیگر وجود ندارد)
-    const valid = new Set(edges.map(e => e.x + ',' + e.y + ',' + e.dx + ',' + e.dy));
-    this.cars = this.cars.filter(c => c.round || (c.s > 0.02 && valid.has(c.key)));
+    // فقط خودروهایی می‌مانند که مسیرشان هنوز روی شبکه‌ی جاده‌هاست (تخریب جاده)
+    const roadAt = (x, y) => inMap(x, y) ? state.grid[idx(x, y)].b : null;
+    const edgeOk = (x, y, dx, dy) => {
+      const a = roadAt(x, y), b2 = roadAt(x + dx, y + dy);
+      if (!a || !b2 || !isRoadType(a.type) || !isRoadType(b2.type)) return false;
+      return !(a.type === 'roundabout' && b2.type === 'roundabout');
+    };
+    this.cars = this.cars.filter(c => {
+      if (c.round) {
+        const t = roadAt(c.round.rx, c.round.ry);
+        return !!(t && t.type === 'roundabout');
+      }
+      return edgeOk(c.x, c.y, c.dx, c.dy);
+    });
+    for (let i = 0; i < this.cars.length; i++) {
+      this.cars[i].nextDir = null;
+      this.cars[i].nextKey = null;
+    }
     this.startEdges = edges;
-    this.desired = null;
-    this.syncFleet(true);
+    this.desired = new Set(edges.map(e => e.x + ',' + e.y + ',' + e.dx + ',' + e.dy));
+    const fk = ((state.seed | 0) ^ 0x5bd1e995) >>> 0;
+    if (this.fleetKey !== fk || !this.fleetRng) {
+      this.fleetKey = fk;
+      this.fleetRng = mulberry32(fk);
+    }
+    // فقط در شروع کار چند خودروی اولیه می‌گذاریم تا خیابان‌ها زنده باشند؛ بقیه کم‌کم اضافه می‌شوند
+    if (!this.cars.length) {
+      this.fleetRng = mulberry32(fk);
+      this.fillFleet(Math.min(this.fleetTarget(), 10), true);
+    }
   },
 
-  /* ترکیب ناوگان بر اساس جمعیت شهر و اندازه‌ی شبکه */
-  syncFleet(immediate) {
-    if (!this.startEdges.length) { this.cars = []; this.desired = new Set(); return; }
+  /* تعداد مطلوب خودرو بر اساس اندازه‌ی شبکه، جمعیت و ساعت شلوغی */
+  fleetTarget() {
     const lite = typeof Perf !== 'undefined' && Perf.lite;
-    const density = clamp(0.36 + (state.pop || 0) / 230, 0.36, 0.95);
-    const cap = lite ? 40 : 132;
-    const cands = [];
-    for (let i = 0; i < this.startEdges.length; i++) {
-      const e = this.startEdges[i];
+    const cap = lite ? 32 : 110;
+    const E = this.startEdges.length;
+    if (!E) return 0;
+    const h = ((state.hour % 24) + 24) % 24;
+    const rush = (h >= 6.5 && h <= 9.3) || (h >= 16.3 && h <= 19.5);
+    const density = clamp(0.42 + (state.pop || 0) / 650 + (rush ? 0.25 : 0), 0.42, 1.1);
+    return Math.min(cap, Math.max(1, Math.round(E * density)));
+  },
+
+  /* افزودن یک خودرو در نقطه‌ی خالی خیابان */
+  spawnCar() {
+    const E = this.startEdges.length;
+    if (!E) return false;
+    const rng = this.fleetRng || (this.fleetRng = mulberry32((((state.seed | 0) ^ 0x5bd1e995) >>> 0)));
+    for (let attempt = 0; attempt < 20; attempt++) {
+      const e = this.startEdges[Math.floor(rng() * E) % E];
+      const at = 0.34 + rng() * 0.34;
+      let busy = false;
+      for (let i = 0; i < this.cars.length; i++) {
+        const c = this.cars[i];
+        if (!c.round && c.x === e.x && c.y === e.y && c.dx === e.dx && c.dy === e.dy && Math.abs(c.s - at) < CAR_GAP + 0.06) { busy = true; break; }
+      }
+      if (busy) continue;
+      const kind = CAR_KINDS[Math.floor(rng() * CAR_KINDS.length) % CAR_KINDS.length];
+      const col = kind === 'taxi' ? '#f2c13c' : CAR_COLORS[Math.floor(rng() * CAR_COLORS.length) % CAR_COLORS.length];
       const tb = state.grid[idx(e.x, e.y)].b;
       const avenue = tb && tb.type === 'avenue';
-      const sig = hash2(e.x * 3 + e.dx, e.y * 5 + e.dy, 313);
-      const prob = density * (avenue ? 1.12 : 1);
-      if (sig < prob) cands.push({ e, sig, avenue });
+      const baseSpeed = avenue ? 0.38 : 0.27;
+      const seed = (Math.floor(rng() * 4294967296) ^ ((this.cars.length + 1) * 2654435761)) >>> 0;
+      this.cars.push({
+        key: e.x + ',' + e.y + ',' + e.dx + ',' + e.dy,
+        x: e.x, y: e.y, dx: e.dx, dy: e.dy, s: at,
+        speed: baseSpeed + rng() * 0.11,
+        kind, color: col, rng: mulberry32(seed || 1),
+        round: null, wait: 0, nextDir: null, nextKey: null
+      });
+      return true;
     }
-    cands.sort((a, b) => a.sig - b.sig);
-    if (cands.length > cap) cands.length = cap;
-    const desired = new Set();
-    for (let i = 0; i < cands.length; i++) desired.add(cands[i].e.x + ',' + cands[i].e.y + ',' + cands[i].e.dx + ',' + cands[i].e.dy);
-    // حذف خودروهای اضافه
-    this.cars = this.cars.filter(c => c.round || desired.has(c.key));
-    // افزودن خودروهای تازه (از مرکز کاشی با محوشدگی شروع می‌کنند)
-    const have = new Set(this.cars.map(c => c.key));
-    let added = 0;
-    for (let i = 0; i < cands.length; i++) {
-      const e = cands[i].e;
-      const key = e.x + ',' + e.y + ',' + e.dx + ',' + e.dy;
-      if (have.has(key)) continue;
-      this.cars.push(this.makeCar(e, cands[i].avenue, 0));
-      added++;
-      if (!immediate && added >= 2) break;
-    }
-    this.desired = desired;
+    return false;
   },
+
+  fillFleet(target, instant) {
+    let guard = instant ? 60 : 2;
+    while (this.cars.length < target && guard-- > 0) {
+      if (!this.spawnCar()) break;
+    }
+  },
+
+  /* سازگاری با کدهای قبلی: افزودن خودرو تا سقف مطلوب (بدون حذف خودروهای موجود) */
+  syncFleet(immediate) { this.fillFleet(this.fleetTarget(), !!immediate); },
 
   makeCar(e, avenue, startS) {
     const sig = hash2(e.x * 7 + e.dx, e.y * 11 + e.dy, 811);
@@ -249,18 +308,20 @@ const Traffic = {
     car.round.travel = 0;
   },
 
-  stepCar(car, dt) {
+  stepCar(car, dt, limit) {
     if (car.round) {
       const rd = car.round;
-      rd.theta += (car.speed / RB_R) * dt;
-      if (rd.done) return;
-      if (rd.theta >= rd.thetaOut) {
+      const adv = car.speed * dt;
+      const step = limit === undefined || limit === null ? adv : Math.min(adv, Math.max(0, limit));
+      const remain = (rd.thetaOut - rd.theta) * RB_R;
+      if (remain - step <= 0.0006) {
+        if (step < adv * 0.4) car.wait += dt; else car.wait = Math.max(0, car.wait - dt * 2);
         // خروج از میدان روی یال خروجی از نقطه‌ی محیط دایره
         car.x = rd.rx; car.y = rd.ry; car.dx = rd.edx; car.dy = rd.edy;
         car.s = RB_R;
         car.key = car.x + ',' + car.y + ',' + car.dx + ',' + car.dy;
-        rd.done = 1;
         car.round = null;
+        car.nextDir = null; car.nextKey = null;
         // اگر کاشی مقصد میدان دیگری باشد، بلافاصله وارد آن می‌شود
         const tx = car.x + car.dx, ty = car.y + car.dy;
         if (inMap(tx, ty)) {
@@ -270,13 +331,17 @@ const Traffic = {
             car.x = tx; car.y = ty;
           }
         }
+        return;
       }
+      if (step <= 0.0004) { car.wait += dt; return; }
+      rd.theta += step / RB_R;
+      if (step < adv * 0.4) car.wait += dt; else car.wait = Math.max(0, car.wait - dt * 2);
       return;
     }
     const tx = car.x + car.dx, ty = car.y + car.dy;
     if (!inMap(tx, ty)) { car.s = 0; return; }
     const tb0 = state.grid[idx(tx, ty)].b;
-    const destRound = tb0 && tb0.type === 'roundabout';
+    const destRound = !!(tb0 && tb0.type === 'roundabout');
     const endS = destRound ? 1 - RB_R : 1;
     const adv = car.speed * dt;
     let ns = car.s + adv;
@@ -286,24 +351,36 @@ const Traffic = {
       const axis = car.dx !== 0 ? 'x' : 'y';
       const st = trafficLightState(tx, ty, axis, this.clock);
       if (st !== 'green' && !(st === 'yellow' && car.s >= STOP_T - 0.16)) {
-        if (ns > STOP_T) { ns = STOP_T; car.wait += dt; }
-        else car.wait = 0;
-      } else car.wait = 0;
+        if (ns > STOP_T) ns = STOP_T;
+      }
     }
+    if (limit !== undefined && limit !== null && ns > limit) ns = limit;
+    if (ns < car.s) ns = car.s;
+    const moved = ns - car.s;
+    if (moved < adv * 0.4) car.wait += dt; else car.wait = Math.max(0, car.wait - dt * 2.2);
 
-    if (ns >= endS) {
+    if (ns >= endS - 1e-6) {
       if (destRound) {
         car.s = endS;
         this.enterRound(car, tx, ty, car.dx, car.dy);
         car.x = tx; car.y = ty;
+        car.nextDir = null; car.nextKey = null;
         return;
       }
       // رسیدن به مرکز کاشی مقصد
       const hx = car.dx, hy = car.dy;
       car.x = tx; car.y = ty;
-      this._rng = car.rng;
-      const nd = this.chooseDir(car.x, car.y, hx, hy);
-      this._rng = null;
+      let nd = car.nextDir;
+      const okNext = nd && inMap(car.x + nd[0], car.y + nd[1]) && (() => {
+        const nb = state.grid[idx(car.x + nd[0], car.y + nd[1])].b;
+        return !!(nb && isRoadType(nb.type));
+      })();
+      if (!nd || !okNext) {
+        this._rng = car.rng;
+        nd = this.chooseDir(car.x, car.y, hx, hy);
+        this._rng = null;
+      }
+      car.nextDir = null; car.nextKey = null;
       if (!nd) { car.s = 0; return; }
       car.dx = nd[0]; car.dy = nd[1];
       car.s = 0;
@@ -317,12 +394,166 @@ const Traffic = {
     if (!state) return;
     if (this.dirty || this.builtRoadVersion !== roadVersion || this.builtN !== N) this.rebuild();
     this.clock += dt;
-    this.syncTimer += dt;
-    if (this.syncTimer >= 1.6) {
-      this.syncTimer = 0;
-      this.syncFleet(false);
+    const lite = typeof Perf !== 'undefined' && Perf.lite;
+    // حالت بهینه: ناوگان سبک‌تر (بدون حذف در حالت عادی)
+    if (lite && this.cars.length > 36) {
+      const keep = [];
+      let rounds = 0;
+      for (let i = 0; i < this.cars.length; i++) {
+        const c = this.cars[i];
+        if (c.round) { if (rounds < 4) { keep.push(c); rounds++; } }
+        else if (keep.length < 36) keep.push(c);
+        if (keep.length >= 36) break;
+      }
+      this.cars = keep;
     }
-    for (let i = 0; i < this.cars.length; i++) this.stepCar(this.cars[i], dt);
+    // افزودن تدریجی خودرو تا رسیدن به تعداد مطلوب (هرگز کم نمی‌شود)
+    const target = this.fleetTarget();
+    if (this.cars.length < target) {
+      this.spawnTimer += dt;
+      let guard = 3;
+      while (this.spawnTimer >= 0.18 && this.cars.length < target && guard-- > 0) {
+        this.spawnTimer -= 0.18;
+        if (!this.spawnCar()) break;
+      }
+      if (this.spawnTimer > 0.6) this.spawnTimer = 0.6;
+    } else {
+      this.spawnTimer = 0;
+    }
+    if (!this.cars.length) return;
+
+    // گروه‌بندی خودروها بر اساس یال و میدان
+    const groups = new Map();
+    const roundGroups = new Map();
+    for (let i = 0; i < this.cars.length; i++) {
+      const c = this.cars[i];
+      let g, gk;
+      if (c.round) { gk = c.round.rx + ',' + c.round.ry; g = roundGroups.get(gk); }
+      else { gk = c.key; g = groups.get(gk); }
+      if (!g) { g = []; if (c.round) roundGroups.set(gk, g); else groups.set(gk, g); }
+      g.push(c);
+    }
+    for (const g of groups.values()) g.sort((a, b) => a.s - b.s);
+    for (const g of roundGroups.values()) g.sort((a, b) => a.round.theta - b.round.theta);
+
+    // کاشی‌های اشغال‌شده در جعبه‌ی تقاطع (خودرو در حال عبور از چهارراه)
+    const box = new Map();
+    for (let i = 0; i < this.cars.length; i++) {
+      const c = this.cars[i];
+      if (c.round) continue;
+      if (c.s < CAR_ZONE) {
+        const o = idx(c.x, c.y);
+        if (!box.has(o)) box.set(o, c.key);
+      } else if (c.s > 1 - CAR_ZONE) {
+        const tx = c.x + c.dx, ty = c.y + c.dy;
+        if (inMap(tx, ty)) {
+          const d = idx(tx, ty);
+          if (!box.has(d)) box.set(d, c.key);
+        }
+      }
+    }
+
+        // ۱) خودروهای داخل میدان: فاصله‌ی زاویه‌ای را رعایت می‌کنند و در شلوغی صف می‌بندند
+    for (const g of roundGroups.values()) {
+      const n = g.length;
+      for (let i = 0; i < n; i++) {
+        const c = g[i], rd = c.round;
+        if (!rd || !c.round) continue;
+        const remain = Math.max(0, (rd.thetaOut - rd.theta) * RB_R);
+        let lim = remain;
+        if (n > 1) {
+          for (let j = 1; j < n; j++) {
+            const nx = g[(i + j) % n];
+            if (!nx.round) continue;
+            let dTheta = nx.round.theta - rd.theta;
+            if (dTheta <= 0) dTheta += TAU;
+            const gap = Math.max(0, dTheta * RB_R - CAR_GAP * 0.46);
+            if (gap < lim) lim = gap;
+            break;
+          }
+        }
+        // خیابان خروجی ابتدایش اشغال است: دم در میدان صبر کن تا دور میدان قفل نشود
+        if (lim >= remain - 1e-6) {
+          const ek = rd.rx + ',' + rd.ry + ',' + rd.edx + ',' + rd.edy;
+          const eg = groups.get(ek) || roundGroups.get(ek);
+          const first = eg && eg.length ? eg[0] : null;
+          const firstS = first && !first.round ? first.s : null;
+          if (firstS !== null && firstS < RB_R + CAR_GAP - 0.04) lim = Math.max(0, remain - 0.012);
+        }
+        this.stepCar(c, dt, lim);
+      }
+    }
+
+    // ۲) خودروهای خیابان‌ها: اول جلویی‌ها، بعد عقبی‌ها؛ با فاصله‌ی ایمن و صف تقاطع
+    for (const [key, g] of groups) {
+      for (let i = g.length - 1; i >= 0; i--) {
+        const c = g[i];
+        const tx = c.x + c.dx, ty = c.y + c.dy;
+        const tb = inMap(tx, ty) ? state.grid[idx(tx, ty)].b : null;
+        const destRound = !!(tb && tb.type === 'roundabout');
+        const endS = destRound ? 1 - RB_R : 1;
+        let lim = endS;
+
+        // فاصله با خودروی جلویی روی همان یال
+        const leader = i < g.length - 1 ? g[i + 1] : null;
+        if (leader && leader.x === c.x && leader.y === c.y && leader.dx === c.dx && leader.dy === c.dy) {
+          const l = leader.s - CAR_GAP;
+          if (l < lim) lim = Math.max(c.s, l);
+        }
+
+        // چراغ راهنمایی مقصد: قرمز یعنی توقف پشت خط
+        if (!destRound && isSignalJunction(tx, ty) && c.s <= STOP_T + 0.02) {
+          const axis = c.dx !== 0 ? 'x' : 'y';
+          const st = trafficLightState(tx, ty, axis, this.clock);
+          if (st !== 'green' && !(st === 'yellow' && c.s >= STOP_T - 0.16)) {
+            if (STOP_T < lim) lim = Math.max(c.s, STOP_T);
+          }
+        }
+
+        if (destRound) {
+          // فاصله‌ی ادغام با خودروهایی که همین حالا دور میدان می‌چرخند
+          const thetaIn = Math.atan2(-c.dy, -c.dx);
+          const rlist = roundGroups.get(tx + ',' + ty);
+          if (rlist) {
+            let block = false, rcN = 0;
+            for (let j = 0; j < rlist.length; j++) {
+              const rc = rlist[j];
+              if (!rc.round) continue;
+              rcN++;
+              const d = ((thetaIn - rc.round.theta) % TAU + TAU) % TAU;
+              if (d * RB_R < CAR_GAP * 0.78) { block = true; break; }
+            }
+            // میدان پر است: خودروی تازه وارد نشود تا دور میدان قفل نشود
+            if (rcN >= 7) block = true;
+            if (block) lim = Math.min(lim, Math.max(c.s, 1 - RB_R - 0.012));
+          }
+        } else if (c.s <= 1 - CAR_ZONE + 0.002 && tb) {
+          // انتخاب مسیر بعدی کمی زودتر، برای بررسی جا و خروجی
+          if (!c.nextDir) {
+            this._rng = c.rng;
+            c.nextDir = this.chooseDir(tx, ty, c.dx, c.dy);
+            this._rng = null;
+            c.nextKey = c.nextDir ? (tx + ',' + ty + ',' + c.nextDir[0] + ',' + c.nextDir[1]) : null;
+          }
+          let blocked = false;
+          const owner = box.get(idx(tx, ty));
+          // اگر خودروی دیگری وسط چهارراه است، وارد نشو (مگر اینکه خیلی طول کشیده باشد)
+          if (owner && owner !== c.key && c.wait < JAM_WAIT) blocked = true;
+          // اگر ابتدای خیابان خروجی جا ندارد، وارد جعبه نشو تا چهارراه قفل نشود
+          // (بعد از انتظار طولانی، اجازه‌ی حرکت بده تا قفل چهارراه‌ها باز شود)
+          if (c.nextKey && c.wait < JAM_WAIT) {
+            const nl = groups.get(c.nextKey);
+            if (nl && nl.length && nl[0].s < CAR_ZONE + CAR_GAP) blocked = true;
+          }
+          if (blocked) {
+            const stop = 1 - CAR_ZONE;
+            if (stop < lim) lim = Math.max(c.s, stop);
+          }
+        }
+
+        this.stepCar(c, dt, lim);
+      }
+    }
   },
 
   /* موقعیت جهانی و زاویه‌ی خودرو برای رسم */
@@ -339,205 +570,240 @@ const Traffic = {
     const u = car.x + car.dx * car.s, v = car.y + car.dy * car.s;
     const p = isoUV(u, v);
     const ang = Math.atan2((car.dx + car.dy) * HH, (car.dx - car.dy) * HW);
-    const tx = car.x + car.dx, ty = car.y + car.dy;
-    const tb = inMap(tx, ty) ? state.grid[idx(tx, ty)].b : null;
-    const endS = tb && tb.type === 'roundabout' ? 1 - RB_R : 1;
-    const alpha = clamp(Math.min(car.s, endS - car.s) * 10, 0, 1);
-    return { x: p.x, y: p.y, ang, alpha, off: LANE_OFF };
+    return { x: p.x, y: p.y, ang, alpha: 1, off: LANE_OFF };
   }
 };
 
-/* ---------- رسم خودروها ---------- */
+/* ---------- رسم خودروها (زاویه‌دار و حجم‌دار) ---------- */
 const CAR_DIMS = {
-  sedan: { len: 13.8, wid: 6.1 },
-  hatch: { len: 11.8, wid: 6.1 },
-  taxi: { len: 13.8, wid: 6.1 },
-  van: { len: 16.2, wid: 6.8 },
-  suv: { len: 14.6, wid: 7.0 },
-  pickup: { len: 14.8, wid: 6.6 }
+  sedan:  { len: 14.4, wid: 6.2, belt: 3.0, roof: 5.8, wR: 1.6, boxy: false, bx0: -3.4, bx1: 2.1, bw: 2.72, tx0: -2.3, tx1: 1.0, tw: 2.28 },
+  hatch:  { len: 12.2, wid: 6.1, belt: 3.05, roof: 5.9, wR: 1.6, boxy: false, bx0: -3.9, bx1: 1.8, bw: 2.68, tx0: -3.1, tx1: 0.6, tw: 2.22 },
+  taxi:   { len: 14.4, wid: 6.2, belt: 3.0, roof: 6.0, wR: 1.6, boxy: false, bx0: -3.4, bx1: 2.1, bw: 2.72, tx0: -2.3, tx1: 1.0, tw: 2.28, taxi: true },
+  van:    { len: 16.4, wid: 6.8, belt: 3.3, roof: 7.1, wR: 1.75, boxy: true, bx0: -6.3, bx1: 3.2, bw: 2.95, tx0: -5.9, tx1: 2.2, tw: 2.70, pillars: [0.52] },
+  suv:    { len: 15.0, wid: 6.8, belt: 3.35, roof: 6.5, wR: 1.8, boxy: true, bx0: -4.6, bx1: 2.3, bw: 2.95, tx0: -4.1, tx1: 1.3, tw: 2.6, rails: true },
+  pickup: { len: 15.4, wid: 6.5, belt: 3.2, roof: 6.2, wR: 1.75, boxy: true, bx0: -1.5, bx1: 2.6, bw: 2.86, tx0: -0.7, tx1: 1.5, tw: 2.44, bed: true, pillars: [0.5] }
 };
 
-/* بدنه‌ی خودرو با دماغه‌ی کشیده و گوشه‌های نرم */
-function carBodyPath(ctx, hl, hw, boxy) {
-  const r = hw * 0.68;
-  const nose = boxy ? 0.94 : 0.82;
+function carFace(ctx, pts, fill, stroke, lw) {
   ctx.beginPath();
-  ctx.moveTo(-hl + r, -hw);
-  ctx.lineTo(hl * 0.34, -hw);
-  ctx.quadraticCurveTo(hl * nose, -hw, hl, -hw * 0.52);
-  ctx.quadraticCurveTo(hl * 1.04, 0, hl, hw * 0.52);
-  ctx.quadraticCurveTo(hl * nose, hw, hl * 0.34, hw);
-  ctx.lineTo(-hl + r, hw);
-  ctx.quadraticCurveTo(-hl, hw, -hl, hw - r);
-  ctx.lineTo(-hl, -hw + r);
-  ctx.quadraticCurveTo(-hl, -hw, -hl + r, -hw);
+  ctx.moveTo(pts[0][0], pts[0][1]);
+  for (let i = 1; i < pts.length; i++) ctx.lineTo(pts[i][0], pts[i][1]);
   ctx.closePath();
-}
-
-/* کابین: شیشه‌های تیره دور تا دور + سقف هم‌رنگ بدنه + برق شیشه‌ی جلو */
-function carPaintCabin(ctx, gx0, gx1, gy0, gy1, rx0, rx1, ry, roofFill, lite) {
-  roundRectPath(ctx, gx0, gy0, gx1 - gx0, gy1 - gy0, 1.35);
-  ctx.fillStyle = '#213649'; ctx.fill();
-  if (!lite) {
-    // نوار نور روی شیشه‌ی جلو
-    roundRectPath(ctx, gx1 - 1.45, gy0 + 0.45, 0.62, (gy1 - gy0) - 0.9, 0.3);
-    ctx.fillStyle = 'rgba(190,226,246,.6)'; ctx.fill();
-  }
-  const roofW = Math.max(0.9, rx1 - rx0);
-  roundRectPath(ctx, rx0, gy0 + ry, roofW, Math.max(0.5, (gy1 - gy0) - ry * 2), 0.95);
-  ctx.fillStyle = roofFill; ctx.fill();
-  if (!lite && roofW > 1.6) {
-    roundRectPath(ctx, rx0 + 0.5, gy0 + ry + 0.42, roofW - 1.0, 0.62, 0.3);
-    ctx.fillStyle = 'rgba(255,255,255,.32)'; ctx.fill();
+  ctx.fillStyle = fill;
+  ctx.fill();
+  if (stroke) {
+    ctx.strokeStyle = stroke;
+    ctx.lineWidth = lw || 0.5;
+    ctx.lineJoin = 'round';
+    ctx.stroke();
   }
 }
 
-function drawCarBody(ctx, car, night, lite, braking) {
-  const kind = car.kind;
-  const dim = CAR_DIMS[kind] || CAR_DIMS.sedan;
-  const len = dim.len, wid = dim.wid;
-  const hl = len / 2, hw = wid / 2;
+/* پلان بدنه از بالا (ساعت‌گرد در مختصات محلی رو به جلو) */
+function carPlanPts(hl, hw, boxy) {
+  const fr = boxy ? 0.9 : 0.76, rr = boxy ? 0.86 : 0.8, sh = boxy ? 0.8 : 1.25;
+  return [
+    [-hl, -hw * rr], [-hl + sh, -hw], [hl * 0.62, -hw], [hl, -hw * fr],
+    [hl, hw * fr], [hl * 0.62, hw], [-hl + sh, hw], [-hl, hw * rr]
+  ];
+}
+
+function carLerp2(a, b, t) { return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]; }
+
+/* خودرو با نمای سه‌ربعی مایل: بدنه‌ی برجسته، کابین شیب‌دار، شیشه‌ها، چرخ‌های نمایان و چراغ‌ها */
+function drawCarBody(ctx, car, night, lite, braking, ang) {
+  ang = ang || 0;
+  const ca = Math.cos(ang), sa = Math.sin(ang);
+  const dim = CAR_DIMS[car.kind] || CAR_DIMS.sedan;
+  const hl = dim.len * 0.5, hw = dim.wid * 0.5;
   const col = car.color;
-  const dark = shade(col, -0.28), light = shade(col, 0.26);
-  const boxy = kind === 'van' || kind === 'suv' || kind === 'pickup';
+  const belt = dim.belt, roof = dim.roof;
+  const side = ca >= 0 ? 1 : -1;
+  // تصویر مایل نقطه‌ی (x جلو، y پهلو، z ارتفاع) روی صفحه‌ی نمایش
+  const P = (x, y, z) => [x * ca - y * sa, x * sa + y * ca - z];
+  const edge = lite ? null : 'rgba(12,24,26,.5)';
 
-  // سایه‌ی نرم زیر خودرو
-  fillEllipse(ctx, 1.5, 2.3, hl * 1.0, wid * 0.58, 'rgba(8,22,18,.27)');
+  // سایه‌ی نرم روی زمین
+  ctx.save();
+  ctx.translate(1.3, 2.1);
+  ctx.rotate(ang);
+  ctx.beginPath();
+  ctx.ellipse(0, 0, hl * 1.03, hw * 1.12, 0, 0, TAU);
+  ctx.fillStyle = 'rgba(8,22,18,.26)';
+  ctx.fill();
+  ctx.restore();
 
-  // چرخ‌ها
-  if (lite) {
-    roundRectPath(ctx, -hl * 0.68, -hw - 0.55, 2.7, wid + 1.1, 1.1);
-    ctx.fillStyle = '#1c2226'; ctx.fill();
-    roundRectPath(ctx, hl * 0.42, -hw - 0.55, 2.7, wid + 1.1, 1.1);
-    ctx.fill();
-  } else {
-    for (const sx of [-1, 1]) for (const sy of [-1, 1]) {
-      const wy = sy < 0 ? -hw - 0.62 : hw - 0.78;
-      roundRectPath(ctx, sx * hl * 0.58 - 1.45, wy, 2.9, 1.4, 0.65);
-      ctx.fillStyle = sy < 0 ? '#2a3236' : '#171c20'; ctx.fill();
-      fillEllipse(ctx, sx * hl * 0.58, wy + 0.7, 0.5, 0.36, 'rgba(190,200,205,.72)');
+  // بدنه‌ی پایینی (یک منشور کوتاه با سقف رنگی)
+  const z0 = 1.05, z1 = belt;
+  const plan = carPlanPts(hl, hw, dim.boxy);
+  const n = plan.length;
+  const topPts = plan.map(p => P(p[0], p[1], z1));
+  const botPts = plan.map(p => P(p[0], p[1], z0));
+  for (let i = 0; i < n; i++) {
+    const a = plan[i], b = plan[(i + 1) % n];
+    const ex = b[0] - a[0], ey = b[1] - a[1];
+    const nx = ey, ny = -ex;
+    const len = Math.hypot(nx, ny) || 1;
+    const nsy = (nx * sa + ny * ca) / len;
+    if (nsy <= 0.02) continue;
+    carFace(ctx, [botPts[i], botPts[(i + 1) % n], topPts[(i + 1) % n], topPts[i]], shade(col, -0.32 + 0.2 * nsy), edge, 0.5);
+    if (!lite) {
+      const l0 = P(a[0], a[1], z0), l1 = P(b[0], b[1], z0), l2 = P(b[0], b[1], z0 + 0.42), l3 = P(a[0], a[1], z0 + 0.42);
+      carFace(ctx, [l0, l1, l2, l3], 'rgba(8,18,18,.28)');
     }
   }
-
-  // بدنه‌ی اصلی
-  carBodyPath(ctx, hl, hw, boxy);
-  ctx.fillStyle = col; ctx.fill();
+  carFace(ctx, topPts, shade(col, 0.12), edge, 0.55);
   if (!lite) {
-    ctx.strokeStyle = 'rgba(14,26,24,.5)'; ctx.lineWidth = 0.6; ctx.lineJoin = 'round'; ctx.stroke();
-    // سایه‌ی پایین بدنه (حجم)
-    roundRectPath(ctx, -hl + 1.7, hw * 0.34, len - 3.6, hw * 0.46, 0.9);
-    ctx.fillStyle = 'rgba(6,18,16,.2)'; ctx.fill();
+    // برق سطح کاپوت و صندوق
+    const g0 = P(hl * 0.72, -hw * 0.46, z1 + 0.01), g1 = P(hl * 0.16, -hw * 0.46, z1 + 0.01);
+    const g2 = P(hl * 0.16, -hw * 0.12, z1 + 0.01), g3 = P(hl * 0.72, -hw * 0.12, z1 + 0.01);
+    carFace(ctx, [g0, g1, g2, g3], 'rgba(255,255,255,.16)');
   }
-  // نوار روشن بالای بدنه (کاپوت و صندوق عقب)
-  roundRectPath(ctx, -hl + 1.4, -hw + 0.55, len - 2.9, wid * 0.26, wid * 0.13);
-  ctx.fillStyle = 'rgba(255,255,255,.28)'; ctx.fill();
-
-  let mirrorX = hl * 0.2;
-  if (kind === 'van') {
-    // شیشه‌ی جلو و سقف بلند باربری
-    roundRectPath(ctx, hl * 0.16, -hw + 0.95, hl * 0.2, wid - 1.9, 1.0);
-    ctx.fillStyle = '#213649'; ctx.fill();
-    const rx0 = -hl + 1.5, rx1 = hl * 0.11, ry0 = -hw + 1.15, rh = wid - 2.3;
-    roundRectPath(ctx, rx0, ry0, rx1 - rx0, rh, 1.1);
-    ctx.fillStyle = light; ctx.fill();
+  // اتاق بار باز پیکاپ
+  if (dim.bed) {
+    const bx = hl - 0.3, ex = dim.bx0 - 0.35, by = hw - 0.7;
+    carFace(ctx, [P(-bx, -by, z1 + 0.02), P(ex, -by, z1 + 0.02), P(ex, by, z1 + 0.02), P(-bx, by, z1 + 0.02)], 'rgba(10,20,20,.46)');
     if (!lite) {
-      roundRectPath(ctx, hl * 0.2, -hw + 1.3, 0.55, wid - 2.6, 0.28);
-      ctx.fillStyle = 'rgba(190,226,246,.55)'; ctx.fill();
-      // خطوط سقف و درز درهای عقب
-      ctx.strokeStyle = 'rgba(10,22,20,.15)'; ctx.lineWidth = 0.5;
-      ctx.beginPath();
-      ctx.moveTo(rx0 + 1.0, -hw + 1.95); ctx.lineTo(rx1 - 0.8, -hw + 1.95);
-      ctx.moveTo(rx0 + 1.0, hw - 1.95); ctx.lineTo(rx1 - 0.8, hw - 1.95);
-      ctx.moveTo(-hl + 1.75, -hw + 1.5); ctx.lineTo(-hl + 1.75, hw - 1.5);
-      ctx.stroke();
-    }
-    mirrorX = hl * 0.34;
-  } else if (kind === 'pickup') {
-    // اتاق بار باز در عقب
-    roundRectPath(ctx, -hl + 1.1, -hw + 0.85, hl * 0.62, wid - 1.7, 0.9);
-    ctx.fillStyle = 'rgba(8,18,16,.42)'; ctx.fill();
-    if (!lite) {
-      ctx.strokeStyle = 'rgba(0,0,0,.28)'; ctx.lineWidth = 0.45;
-      ctx.beginPath();
-      ctx.moveTo(-hl + 2.6, -hw + 1.15); ctx.lineTo(-hl + 2.6, hw - 1.15);
-      ctx.moveTo(-hl + 3.9, -hw + 1.15); ctx.lineTo(-hl + 3.9, hw - 1.15);
-      ctx.stroke();
-    }
-    const gx0 = -hl + 1.1 + hl * 0.62 + 0.35, gx1 = hl * 0.48, gy0 = -hw + 0.95, gy1 = hw - 0.95;
-    carPaintCabin(ctx, gx0, gx1, gy0, gy1, gx0 + 0.9, gx1 - 1.5, 0.72, light, lite);
-    mirrorX = gx1 - 0.55;
-  } else {
-    // سدان، تاکسی، هاچبک و شاسی‌بلند
-    let gx0, gx1, gy0, gy1, rx0, rx1, ry = 0.72;
-    if (kind === 'hatch') {
-      gx0 = -hl * 0.76; gx1 = hl * 0.27; gy0 = -hw + 0.92; gy1 = hw - 0.92; rx0 = gx0 + 1.3; rx1 = gx1 - 1.95; ry = 0.7;
-    } else if (kind === 'suv') {
-      gx0 = -hl * 0.64; gx1 = hl * 0.3; gy0 = -hw + 1.0; gy1 = hw - 1.0; rx0 = gx0 + 1.4; rx1 = gx1 - 1.95; ry = 0.78;
-    } else {
-      gx0 = -hl * 0.46; gx1 = hl * 0.38; gy0 = -hw + 0.92; gy1 = hw - 0.92; rx0 = gx0 + 1.15; rx1 = gx1 - 1.75; ry = 0.72;
-    }
-    carPaintCabin(ctx, gx0, gx1, gy0, gy1, rx0, rx1, ry, light, lite);
-    if (!lite && kind === 'suv') {
-      // ریل‌های سقف
-      strokeLine(ctx, rx0 + 0.6, -hw + 1.62, rx1 - 0.6, -hw + 1.62, '#2d3639', 0.55);
-      strokeLine(ctx, rx0 + 0.6, hw - 1.62, rx1 - 0.6, hw - 1.62, '#2d3639', 0.55);
-    }
-    if (kind === 'taxi') {
-      // تابلوی تاکسی روی سقف
-      const cx = (rx0 + rx1) / 2;
-      roundRectPath(ctx, cx - 1.1, -0.95, 2.2, 1.9, 0.65);
-      ctx.fillStyle = '#243237'; ctx.fill();
-      if (!lite) {
-        roundRectPath(ctx, cx - 0.75, -0.55, 1.5, 1.1, 0.38);
-        ctx.fillStyle = '#ffe27a'; ctx.fill();
+      for (const tx of [-bx + 1.1, bx - 1.4]) {
+        const q0 = P(-tx, -by, z1 + 0.03), q1 = P(-tx, by, z1 + 0.03);
+        strokeLine(ctx, q0[0], q0[1], q1[0], q1[1], 'rgba(0,0,0,.2)', 0.6);
       }
     }
-    mirrorX = gx1 - 0.55;
   }
 
-  // آینه‌های بغل (فقط حالت کامل)
-  if (!lite) {
-    fillEllipse(ctx, mirrorX, -hw - 0.3, 0.85, 0.52, dark);
-    fillEllipse(ctx, mirrorX, hw + 0.3, 0.85, 0.52, dark);
-  }
-
-  // چراغ‌های جلو و عقب
-  const hx = hl * 0.85, tx = -hl + 0.48, ly = hw * 0.5;
-  if (lite) {
-    fillEllipse(ctx, hx, -ly, 1.1, 0.85, '#fff2c2');
-    fillEllipse(ctx, hx, ly, 1.1, 0.85, '#fff2c2');
-    fillEllipse(ctx, tx + 0.25, -ly, 1.0, 0.8, braking ? '#ff5a44' : '#d84b3b');
-    fillEllipse(ctx, tx + 0.25, ly, 1.0, 0.8, braking ? '#ff5a44' : '#d84b3b');
-  } else {
-    // قاب تیره و عدسی چراغ جلو
-    fillEllipse(ctx, hx, -ly, 1.25, 0.95, '#283134');
-    fillEllipse(ctx, hx, ly, 1.25, 0.95, '#283134');
-    fillEllipse(ctx, hx + 0.15, -ly, 0.92, 0.72, night > 0.25 ? '#fff6d6' : '#ffeab6');
-    fillEllipse(ctx, hx + 0.15, ly, 0.92, 0.72, night > 0.25 ? '#fff6d6' : '#ffeab6');
-    // چراغ‌های عقب
-    roundRectPath(ctx, tx - 0.15, -ly - 0.7, 1.05, 1.4, 0.5);
-    ctx.fillStyle = braking ? '#ff6047' : '#cf4334'; ctx.fill();
-    roundRectPath(ctx, tx - 0.15, ly - 0.7, 1.05, 1.4, 0.5);
-    ctx.fill();
-  }
-
-  // نور چراغ‌ها در شب و هاله‌ی چراغ ترمز
-  if (night > 0.25) {
-    if (lite) {
-      fillCircle(ctx, hx + 0.4, -ly, 1.5, 'rgba(255,228,160,.5)');
-      fillCircle(ctx, hx + 0.4, ly, 1.5, 'rgba(255,228,160,.5)');
-    } else {
-      fillEllipse(ctx, hl + 5.4, -ly * 0.95, 6.4, 1.5, 'rgba(255,226,150,.16)');
-      fillEllipse(ctx, hl + 5.4, ly * 0.95, 6.4, 1.5, 'rgba(255,226,150,.16)');
-      fillEllipse(ctx, hl + 2.2, -ly, 2.3, 1.55, 'rgba(255,238,180,.34)');
-      fillEllipse(ctx, hl + 2.2, ly, 2.3, 1.55, 'rgba(255,238,180,.34)');
-      fillCircle(ctx, hx + 0.35, -ly, 1.05, '#fffbe6');
-      fillCircle(ctx, hx + 0.35, ly, 1.05, '#fffbe6');
+  // چرخ‌های نمایان (سمت رو به بیننده) با طوقه
+  const axle = hl * 0.6;
+  const wy = side * (hw - 0.12);
+  const rim = shade(col, 0.34);
+  for (const wx of [axle, -axle]) {
+    if (!lite) {
+      const arch = [];
+      for (let i = 0; i < 10; i++) {
+        const a = (i / 10) * TAU;
+        arch.push(P(wx + Math.cos(a) * (dim.wR + 0.3), wy, dim.wR + Math.sin(a) * (dim.wR + 0.3)));
+      }
+      carFace(ctx, arch, 'rgba(10,16,18,.88)');
+    }
+    const seg = lite ? 6 : 10;
+    const tire = [];
+    for (let i = 0; i < seg; i++) {
+      const a = (i / seg) * TAU;
+      tire.push(P(wx + Math.cos(a) * dim.wR, wy, dim.wR + Math.sin(a) * dim.wR));
+    }
+    carFace(ctx, tire, '#1a2023');
+    if (!lite) {
+      const hub = [];
+      for (let i = 0; i < 8; i++) {
+        const a = (i / 8) * TAU;
+        hub.push(P(wx + Math.cos(a) * dim.wR * 0.46, wy, dim.wR + Math.sin(a) * dim.wR * 0.46));
+      }
+      carFace(ctx, hub, rim);
     }
   }
-  if (braking && !lite) {
-    fillCircle(ctx, tx - 0.55, -ly, 2.1, 'rgba(255,84,56,.3)');
-    fillCircle(ctx, tx - 0.55, ly, 2.1, 'rgba(255,84,56,.3)');
+
+  // کابین: شیشه‌های شیب‌دار + ستون‌ها + سقف
+  const bz = z1 + 0.02;
+  const cabBase = [[dim.bx0, -dim.bw], [dim.bx1, -dim.bw], [dim.bx1, dim.bw], [dim.bx0, dim.bw]];
+  const cabTop = [[dim.tx0, -dim.tw], [dim.tx1, -dim.tw], [dim.tx1, dim.tw], [dim.tx0, dim.tw]];
+  for (let i = 0; i < 4; i++) {
+    const a = cabBase[i], b = cabBase[(i + 1) % 4];
+    const a2 = cabTop[i], b2 = cabTop[(i + 1) % 4];
+    const ex = b[0] - a[0], ey = b[1] - a[1];
+    const nx = ey, ny = -ex;
+    const nl = Math.hypot(nx, ny) || 1;
+    const nsy = (nx * sa + ny * ca) / nl;
+    if (nsy <= 0.02) continue;
+    const isFront = i === 1, isRear = i === 3, isSide = (i === 0 || i === 2);
+    let glass;
+    if (isFront) glass = nsy > 0.6 ? '#375a73' : '#2b475c';
+    else if (isRear) glass = '#22394b';
+    else glass = nsy > 0.45 ? '#31526b' : '#223a4b';
+    const q = [P(a[0], a[1], bz), P(b[0], b[1], bz), P(b2[0], b2[1], roof), P(a2[0], a2[1], roof)];
+    carFace(ctx, q, glass, lite ? null : 'rgba(10,22,28,.55)', 0.45);
+    if (!lite) {
+      if (isFront) {
+        // برق شیشه‌ی جلو
+        const h0 = carLerp2(a, b, 0.16), h1 = carLerp2(a, b, 0.42), h2 = carLerp2(a2, b2, 0.3), h3 = carLerp2(a2, b2, 0.56);
+        carFace(ctx, [P(h0[0], h0[1], bz), P(h1[0], h1[1], bz), P(h2[0], h2[1], roof), P(h3[0], h3[1], roof)], 'rgba(190,226,246,.34)');
+      } else if (isSide) {
+        // ستون‌های وسط شیشه
+        const pillars = dim.pillars || [0.44];
+        const pw = dim.pillars ? 0.07 : 0.1;
+        for (const p0 of pillars) {
+          const pa = carLerp2(a, b, p0 - pw), pb = carLerp2(a, b, p0 + pw);
+          const pc = carLerp2(a2, b2, p0 - pw + 0.03), pd = carLerp2(a2, b2, p0 + pw + 0.03);
+          carFace(ctx, [P(pa[0], pa[1], bz), P(pb[0], pb[1], bz), P(pd[0], pd[1], roof), P(pc[0], pc[1], roof)], shade(col, -0.16));
+        }
+        // نوار برق شیشه‌ی بغل
+        const s0 = carLerp2(a, b, 0.06), s1 = carLerp2(a, b, 0.3), s2 = carLerp2(a2, b2, 0.12), s3 = carLerp2(a2, b2, 0.34);
+        carFace(ctx, [P(s0[0], s0[1], bz + 1.5), P(s1[0], s1[1], bz + 1.5), P(s2[0], s2[1], roof - 0.25), P(s3[0], s3[1], roof - 0.25)], 'rgba(190,226,246,.2)');
+      }
+    }
+  }
+  const roofPts = cabTop.map(p => P(p[0], p[1], roof));
+  const roofFill = shade(col, 0.2);
+  carFace(ctx, roofPts, roofFill, edge, 0.55);
+  if (!lite) {
+    const r0 = P(dim.tx0 + 0.7, -dim.tw * 0.45, roof + 0.01), r1 = P(dim.tx1 - 0.7, -dim.tw * 0.45, roof + 0.01);
+    const r2 = P(dim.tx1 - 0.7, -dim.tw * 0.05, roof + 0.01), r3 = P(dim.tx0 + 0.7, -dim.tw * 0.05, roof + 0.01);
+    carFace(ctx, [r0, r1, r2, r3], 'rgba(255,255,255,.14)');
+  }
+
+  // جزئیات سقف
+  if (dim.rails) {
+    for (const ry of [-1, 1]) {
+      const q0 = P(dim.tx0 + 0.5, ry * (dim.tw - 0.32), roof + 0.22), q1 = P(dim.tx1 - 0.4, ry * (dim.tw - 0.32), roof + 0.22);
+      strokeLine(ctx, q0[0], q0[1], q1[0], q1[1], '#2d3639', lite ? 0.8 : 0.6);
+    }
+  }
+  if (dim.taxi) {
+    const cxm = (dim.tx0 + dim.tx1) * 0.5;
+    const q = P(cxm, 0, roof + 0.55);
+    fillEllipse(ctx, q[0], q[1] + 0.35, 1.55, 0.95, '#2b3639');
+    fillEllipse(ctx, q[0], q[1], 1.25, 0.72, '#ffe27a');
+    if (!lite) fillEllipse(ctx, q[0] - 0.3, q[1] - 0.15, 0.45, 0.25, 'rgba(255,255,255,.7)');
+  }
+
+  // آینه‌های بغل
+  if (!lite) {
+    const m = P(dim.bx1 - 0.35, side * (dim.bw + 0.55), belt + 0.35);
+    fillEllipse(ctx, m[0], m[1], 0.95, 0.62, shade(col, -0.34));
+    const m2 = P(dim.bx1 - 0.35, -side * (dim.bw + 0.3), belt + 0.45);
+    fillEllipse(ctx, m2[0], m2[1], 0.6, 0.42, shade(col, -0.38));
+  }
+
+  // چراغ‌های جلو
+  for (const sy of [-1, 1]) {
+    const q = P(hl * 0.95, sy * hw * 0.6, belt - 0.62);
+    fillEllipse(ctx, q[0], q[1], lite ? 1.15 : 1.3, 0.8, lite ? '#fff2c2' : '#ffeab6');
+    if (!lite) fillEllipse(ctx, q[0] - 0.25, q[1] - 0.2, 0.5, 0.3, 'rgba(255,255,255,.8)');
+  }
+  // چراغ‌های عقب
+  for (const sy of [-1, 1]) {
+    const q = P(-hl * 0.97, sy * hw * 0.6, belt - 0.52);
+    fillEllipse(ctx, q[0], q[1], 1.15, 0.72, braking ? '#ff6a50' : '#cf4334');
+    if (braking && !lite) fillEllipse(ctx, q[0] - 0.3, q[1] + 0.25, 2.2, 1.5, 'rgba(255,84,56,.28)');
+  }
+
+  // نور چراغ‌ها در شب
+  if (night > 0.25) {
+    const front = P(hl + 1.2, 0, 0.4);
+    for (const sy of [-1, 1]) {
+      const q = P(hl + 2.4, sy * hw * 0.55, belt - 0.62);
+      fillCircle(ctx, q[0], q[1], lite ? 1.7 : 2.4, 'rgba(255,232,168,.34)');
+    }
+    if (!lite) {
+      ctx.save();
+      ctx.translate(front[0], front[1]);
+      ctx.rotate(ang);
+      ctx.beginPath();
+      ctx.ellipse(lite ? 2.6 : 5.4, 0, lite ? 2.6 : 5.6, 1.5, 0, 0, TAU);
+      ctx.fillStyle = 'rgba(255,226,150,.14)';
+      ctx.fill();
+      ctx.restore();
+      const q = P(hl * 0.7, side * hw * 0.5, z0 - 0.55);
+      fillEllipse(ctx, q[0], q[1], 2.4, 1.0, 'rgba(255,244,210,.2)');
+    }
   }
 }
 
@@ -561,8 +827,7 @@ function drawCars(ctx) {
     ctx.save();
     if (pose.alpha < 1) ctx.globalAlpha = pose.alpha;
     ctx.translate(wx, wy);
-    ctx.rotate(pose.ang);
-    drawCarBody(ctx, car, night, simple, car.wait > 0.12);
+    drawCarBody(ctx, car, night, simple, car.wait > 0.12, pose.ang);
     ctx.restore();
   }
 }
@@ -603,7 +868,7 @@ function drawSceneObjects(ctx, lightsOnly) {
       const px = (o.x - o.y) * HW, py = (o.x + o.y + 1) * HH;
       if (c && (px < c.x0 - 96 || px > c.x1 + 96 || py < c.y0 - 200 || py > c.y1 + 60)) continue;
       const b = o.b;
-      if (b.type === 'water' || b.type === 'factory' || b.type === 'power' || b.type === 'shop' || b.type === 'house' || b.type === 'school' || b.type === 'park') {
+      if (b.type === 'water' || b.type === 'factory' || b.type === 'mine' || b.type === 'power' || b.type === 'shop' || b.type === 'house' || b.type === 'school' || b.type === 'park') {
         // هاله‌ی گرم ارزان‌قیمت به‌جای shadowBlur روی هر پنجره (در حالت بهینه حذف می‌شود)
         if (!Perf.lite) fillEllipse(ctx, px + 1, py - 20, 23, 17, 'rgba(255,193,104,.11)');
         drawBuilding(ctx, b, px, py, { lightsOnly: true, time: View.time });

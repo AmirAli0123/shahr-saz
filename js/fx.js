@@ -17,6 +17,7 @@ const BUILD_COLORS = {
   house: ['#f3e1c1', '#d36a4e', '#fff7e6', '#c95b47'],
   shop: ['#fff0c8', '#2f958a', '#e2644a', '#f3e1c1'],
   factory: ['#c17458', '#8f9a9c', '#ffd27a', '#a95a43'],
+  mine: ['#8f8072', '#c98b3f', '#f4c95d', '#b47c49'],
   park: ['#7cc274', '#f0a2bd', '#4ea36b', '#fff7e6'],
   school: ['#f2ddb2', '#ca5b45', '#fff7e6', '#ffd27a'],
   power: ['#d8d5ca', '#7f8a8c', '#ffd66b', '#b5b9b8'],

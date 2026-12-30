@@ -304,15 +304,16 @@ function isSignalJunction(x, y) {
 }
 
 /* ---------- محاسبه وضعیت شهر ---------- */
-const RADII = { park: 3.8, school: 4.2, factory: 3.3, power: 3.6 };
+const RADII = { park: 3.8, school: 4.2, factory: 3.3, power: 3.6, mine: 3.8 };
 
 function localAround(x, y, buildingsList) {
   const list = buildingsList || activeBuildings();
-  let parks = 0, schools = 0, factories = 0, powers = 0;
+  let parks = 0, schools = 0, factories = 0, powers = 0, mines = 0;
   const pR = RADII.park * RADII.park;
   const sR = RADII.school * RADII.school;
   const fR = RADII.factory * RADII.factory;
   const eR = RADII.power * RADII.power;
+  const mR = RADII.mine * RADII.mine;
   for (const b of list) {
     const dx = b.x - x, dy = b.y - y;
     const d2 = dx * dx + dy * dy;
@@ -321,10 +322,11 @@ function localAround(x, y, buildingsList) {
     else if (b.type === 'school' && d2 <= sR) schools++;
     else if (b.type === 'factory' && d2 <= fR) factories++;
     else if (b.type === 'power' && d2 <= eR) powers++;
+    else if (b.type === 'mine' && d2 <= mR) mines++;
   }
   const amenity = Math.min(14, parks * 7) + Math.min(8, schools * 8);
-  const pollution = Math.min(24, Math.min(10, factories * 5) + Math.min(18, powers * 9));
-  return { parks, schools, factories, powers, amenity, pollution, score: amenity - pollution };
+  const pollution = Math.min(32, Math.min(10, factories * 5) + Math.min(18, powers * 9) + Math.min(16, mines * 8));
+  return { parks, schools, factories, powers, mines, amenity, pollution, score: amenity - pollution };
 }
 
 function activeBuildings() {
@@ -338,11 +340,12 @@ function activeBuildings() {
 
 function computeStats() {
   if (!state) return null;
-  const counts = { house: 0, shop: 0, factory: 0, park: 0, school: 0, power: 0, water: 0, road: 0 };
+  const counts = { house: 0, shop: 0, factory: 0, mine: 0, park: 0, school: 0, power: 0, water: 0, road: 0 };
   const houses = [];
   const buildings = [];
   let popCap = 0, jobs = 0, powerDemand = 0, waterDemand = 0, powerCap = 0, waterCap = 0;
-  let upkeepExact = 0, disconnected = 0, shopPotential = 0, factoryPotential = 0;
+  let upkeepExact = 0, disconnected = 0;
+  const revenuePotential = { shop: 0, factory: 0, mine: 0 };
   let connectedBuildings = 0, roadCount = 0;
 
   for (let i = 0; i < state.grid.length; i++) {
@@ -372,12 +375,11 @@ function computeStats() {
     if (b.type === 'house') {
       popCap += levelValue(def.cap, lv);
       houses.push(b);
-    } else if (b.type === 'shop') {
+    } else if (def.income) {
+      // هر کسب‌وکار درآمدزایی (فروشگاه، کارگاه، معدن و...) شغل و سود پایه دارد
       jobs += levelValue(def.jobs, lv);
-      shopPotential += levelValue(def.income, lv) * connFactor;
-    } else if (b.type === 'factory') {
-      jobs += levelValue(def.jobs, lv);
-      factoryPotential += levelValue(def.income, lv) * connFactor;
+      if (revenuePotential[b.type] === undefined) revenuePotential[b.type] = 0;
+      revenuePotential[b.type] += levelValue(def.income, lv) * connFactor;
     }
   }
 
@@ -414,9 +416,11 @@ function computeStats() {
   // مالیات مسکونی با شادکامی بیشتر می‌شود؛ درآمد فروشگاه‌ها و کارگاه‌ها هم سخاوتمندانه‌تر است
   const taxRate = 2.4 + 1.8 * (happiness / 100);
   const resIncomeExact = state.pop * taxRate;
-  const shopIncomeExact = shopPotential * utility * jobFill;
-  const factoryIncomeExact = factoryPotential * utility * jobFill;
-  const gross = Math.round(resIncomeExact + shopIncomeExact + factoryIncomeExact);
+  const shopIncomeExact = revenuePotential.shop * utility * jobFill;
+  const factoryIncomeExact = revenuePotential.factory * utility * jobFill;
+  const mineIncomeExact = revenuePotential.mine * utility * jobFill;
+  const bizIncomeExact = shopIncomeExact + factoryIncomeExact + mineIncomeExact;
+  const gross = Math.round(resIncomeExact + bizIncomeExact);
   const upkeep = Math.round(upkeepExact);
   const net = gross - upkeep;
 
@@ -450,6 +454,8 @@ function computeStats() {
     resIncome: Math.round(resIncomeExact),
     shopIncome: Math.round(shopIncomeExact),
     factoryIncome: Math.round(factoryIncomeExact),
+    mineIncome: Math.round(mineIncomeExact),
+    bizIncome: Math.round(bizIncomeExact),
     gross,
     upkeep,
     net,

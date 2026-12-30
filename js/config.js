@@ -18,9 +18,9 @@ const START_HOUR = 9;
 const SAVE_KEY = 'shahr_saz_tapehsabz_v1';
 const START_MONEY = 1450;
 const REFUND_RATE = 0.35;
-const GAME_VERSION = '1.0';
+const GAME_VERSION = '1.1';
 
-const TOOL_ORDER = ['hand', 'road', 'avenue', 'roundabout', 'house', 'shop', 'factory', 'park', 'school', 'power', 'water', 'bulldoze'];
+const TOOL_ORDER = ['hand', 'road', 'avenue', 'roundabout', 'house', 'shop', 'factory', 'mine', 'park', 'school', 'power', 'water', 'bulldoze'];
 const ROAD_TYPES = ['road', 'avenue', 'roundabout'];
 function isRoadType(type) { return type === 'road' || type === 'avenue' || type === 'roundabout'; }
 const STOP_T = 0.66; // فاصله‌ی خط توقف از مرکز کاشی مبدأ (بر حسب کاشی)
@@ -71,6 +71,13 @@ const DEFS = {
     desc: 'کارگاه‌ها پرسودترین کسب‌وکار شهرند: از ۲۶ سکه در سطح یک تا ۷۲ سکه در روز در مجموعه صنعتی؛ اما برای خانه‌های اطراف آلودگی می‌سازند، پس دورشان بساز.',
     levelNames: ['کارگاه کوچک', 'کارخانه', 'مجموعه صنعتی'],
     jobs: [12, 20, 32], income: [26, 44, 72], power: [3.5, 5.5, 8], water: [2.5, 4, 6], upkeep: [1.8, 2.8, 4]
+  },
+  mine: {
+    name: 'معدن', icon: 'mine', cost: 220, keys: ['Digit8'], requiresRoad: true, maxLevel: 3, short: 'معدن',
+    hint: 'دور از خانه‌ها بساز؛ سنگ و طلا سود زیادی دارد اما گرد و خاکش زیاد است.',
+    desc: 'معدن‌ها سنگ و طلا از دل تپه بیرون می‌کشند: از ۳۰ سکه در سطح یک تا ۸۴ سکه در روز در معدن بزرگ. پرسودتر از کارگاه‌اند اما آلودگی بیشتری دارند، پس دور از خانه‌ها بسازشان.',
+    levelNames: ['معدن کوچک', 'معدن سنگی', 'معدن بزرگ'],
+    jobs: [14, 24, 36], income: [30, 52, 84], power: [3.5, 5, 7.5], water: [1.5, 2.5, 3.5], upkeep: [1.6, 2.6, 3.8]
   },
   park: {
     name: 'پارک', icon: 'park', cost: 45, keys: ['Digit4'], requiresRoad: false, maxLevel: 1, short: 'پارک',
@@ -170,6 +177,12 @@ const MISSION_DEFS = [
     desc: 'در فروشگاه‌ها و کارگاه‌ها جمعاً ۸۰ شغل بساز تا همه‌ی شهروندان سر کار بروند و درآمدت چند برابر شود.',
     reward: 420, target: 80, icon: 'briefcase', unit: 'شغل',
     value: s => s.jobs
+  },
+  {
+    id: 'mine1', title: 'گنج زیر خاک', kicker: 'معدن',
+    desc: 'یک معدن (کلید ۸) دور از خانه‌ها و کنار جاده بساز؛ معدن سنگ و طلا سود خوبی دارد اما گرد و خاکش برای خانه‌های اطراف آزاردهنده است.',
+    reward: 300, target: 1, icon: 'mine', unit: 'معدن',
+    value: s => s.counts.mine || 0
   },
   {
     id: 'happy90', title: 'قله‌ی شادکامی', kicker: 'شهر آرمانی',
