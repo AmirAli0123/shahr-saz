@@ -34,6 +34,7 @@ function advanceFrame(dt) {
   }
   FX.update(dt);
   emitAmbientFx(dt);
+  if (typeof Traffic !== 'undefined') Traffic.update(dt);
 }
 
 /* ---------- لایه‌های زمین ---------- */
@@ -56,11 +57,12 @@ function drawGroundLayer(ctx) {
 function drawRoadLayer(ctx) {
   for (let i = 0; i < state.grid.length; i++) {
     const b = state.grid[i].b;
-    if (!b || b.type !== 'road') continue;
+    if (!b || !isRoadType(b.type)) continue;
     drawRoadTile(ctx, b.x, b.y);
   }
 }
 
+/* هاله‌ی چراغ‌های روشن شبانه: فقط چند دایره‌ی شفاف (بدون گرادیان شعاعی پرهزینه) */
 function drawNightRoadLamps(ctx) {
   const c = View.cull;
   const lite = Perf.lite;
@@ -69,26 +71,20 @@ function drawNightRoadLamps(ctx) {
       const px = (x - y) * HW, py = (x + y + 1) * HH;
       if (c && (px < c.x0 - 52 || px > c.x1 + 52 || py < c.y0 - 52 || py > c.y1 + 52)) continue;
       const b = state.grid[idx(x, y)].b;
-      if (!b || b.type !== 'road') continue;
+      if (!b || !isRoadType(b.type)) continue;
       const h = hash2(x, y, 977);
-      if (h > 0.27) continue;
+      const threshold = b.type === 'avenue' ? 0.6 : (b.type === 'roundabout' ? 0.5 : 0.27);
+      if (h > threshold) continue;
       const side = hash2(x, y, 983) > 0.5 ? 1 : -1;
-      const lx = px + side * 16, ly = py - 3;
+      const lx = px + side * (b.type === 'avenue' ? 20 : 16), ly = py - 3;
       if (lite) {
-        // حالت بهینه: هاله‌ی ساده به‌جای گرادیان شعاعی
-        fillCircle(ctx, lx, ly, 14, 'rgba(255,200,112,.14)');
+        fillCircle(ctx, lx, ly, 12, 'rgba(255,200,112,.14)');
         fillCircle(ctx, lx, ly, 1.5, 'rgba(255,238,196,.9)');
-        continue;
+      } else {
+        fillCircle(ctx, lx, ly, 26, 'rgba(255,202,118,.09)');
+        fillCircle(ctx, lx, ly, 12, 'rgba(255,206,124,.16)');
+        fillCircle(ctx, lx, ly, 1.7, 'rgba(255,240,200,.94)');
       }
-      const g = ctx.createRadialGradient(lx, ly, 1, lx, ly, 32);
-      g.addColorStop(0, 'rgba(255,210,124,.3)');
-      g.addColorStop(0.4, 'rgba(255,194,106,.1)');
-      g.addColorStop(1, 'rgba(255,190,100,0)');
-      ctx.fillStyle = g;
-      ctx.beginPath();
-      ctx.arc(lx, ly, 32, 0, TAU);
-      ctx.fill();
-      fillCircle(ctx, lx, ly, 1.6, 'rgba(255,238,196,.92)');
     }
   }
 }
@@ -154,17 +150,12 @@ function drawSelection(ctx) {
   const bob = Math.sin(View.time * 3.4) * 3;
   const my = p.y - buildingHeight(b) - 12 + bob;
   ctx.save();
-  // سایه‌ی نشانگر
+  // سایه‌ی نشانگر (به‌جای shadowBlur پرهزینه، یک دایره‌ی محو ساده)
   fillEllipse(ctx, p.x + 1, my + 14, 8, 3, 'rgba(15,32,27,.22)');
+  fillEllipse(ctx, p.x + 1, my + 3.5, 10.5, 9.5, 'rgba(15,32,27,.18)');
   // سوزن نشانگر
   poly(ctx, [[p.x - 7, my + 6], [p.x + 7, my + 6], [p.x, my + 16]], '#1c3932', 'rgba(255,255,255,.3)', 1);
-  ctx.shadowColor = 'rgba(20,45,38,.35)';
-  ctx.shadowBlur = 8;
-  ctx.shadowOffsetY = 3;
   fillCircle(ctx, p.x, my, 9.5, '#1f4a41');
-  ctx.shadowColor = 'transparent';
-  ctx.shadowBlur = 0;
-  ctx.shadowOffsetY = 0;
   ctx.lineWidth = 2;
   ctx.strokeStyle = '#ffd77a';
   ctx.beginPath();
@@ -213,11 +204,10 @@ function drawGhost(ctx) {
     { lw: 2.3, dash: valid ? [8, 5] : [5, 4], dashOffset: -View.time * 20 });
 
   if (t.b || t.water) return;
-  if (tool === 'road') {
+  if (isRoadType(tool)) {
     ctx.save();
-    ctx.globalAlpha = valid ? 0.7 : 0.34;
-    if (!valid && !Perf.lite && ctx.filter !== undefined) ctx.filter = 'grayscale(70%)';
-    drawRoadShape(ctx, x, y, []);
+    ctx.globalAlpha = valid ? 0.72 : 0.34;
+    drawRoadShape(ctx, x, y, [], tool);
     ctx.restore();
     return;
   }
@@ -354,9 +344,11 @@ function drawScene() {
   ctx.save();
   ctx.translate(View.camX, View.camY);
   ctx.scale(View.zoom, View.zoom);
-  drawBaseDiamond(ctx);
-  drawGroundLayer(ctx);
-  drawRoadLayer(ctx);
+  // زمین، آب و جاده‌ها به‌صورت بافت آماده (Bake) کپی می‌شوند؛ نه صدها کاشی در هر فریم
+  WorldBake.drawGround(ctx);
+  WorldBake.drawWaterSparkle(ctx, View.time);
+  WorldBake.drawRoads(ctx);
+  if (typeof Traffic !== 'undefined') drawTrafficLamps(ctx, Traffic.poles, Traffic.clock, Perf.lite);
   drawCars(ctx);
   drawInfluence(ctx);
   drawSceneObjects(ctx, false);

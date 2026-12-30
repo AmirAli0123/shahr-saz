@@ -38,8 +38,6 @@ function drawHouse(ctx, b, cx, cy, opts = {}) {
 
   if (lit) {
     ctx.save();
-    ctx.shadowColor = 'rgba(255,186,84,.55)';
-    ctx.shadowBlur = 5;
     drawHousePanes(ctx, cx, cy, lvl, f, h, true, accent, roof, frame, s);
     ctx.restore();
     return;

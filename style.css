@@ -27,7 +27,7 @@
   --leaf-soft: #dff3e5;
   --blue: #2a84ad;
   --blue-soft: #dceff9;
-  --glass-bg: linear-gradient(145deg, rgba(255, 252, 245, .93), rgba(246, 240, 226, .84));
+  --glass-bg: linear-gradient(145deg, rgba(255, 252, 245, .975), rgba(246, 240, 226, .935));
   --glass-line: rgba(255, 255, 255, .76);
   --shadow-soft: 0 18px 40px -18px rgba(25, 48, 42, .42), 0 4px 14px rgba(25, 48, 42, .10), inset 0 1px 0 rgba(255, 255, 255, .88);
   --font: "Vazirmatn", "Vazir", "IRANSansX", "IRANSans", "Segoe UI", Tahoma, sans-serif;
@@ -81,12 +81,12 @@ h1, h2, h3, p { margin: 0; }
   stroke-linecap: round; stroke-linejoin: round;
 }
 
+/* بدون backdrop-filter: تارکردن پس‌زمینه‌ی بوم متحرک در زیر چند پنل،
+   سنگین‌ترین عامل لگ در مرورگرها بود. پس‌زمینه‌ی ماتِ ملایم جای آن را گرفته است. */
 .glass {
   background: var(--glass-bg);
   border: 1px solid var(--glass-line);
   box-shadow: var(--shadow-soft);
-  -webkit-backdrop-filter: blur(18px) saturate(1.25);
-  backdrop-filter: blur(18px) saturate(1.25);
 }
 
 /* ---------- نوار بالا ---------- */
@@ -337,7 +337,7 @@ kbd { padding: 1px 5px; border-radius: 5px; background: rgba(25, 49, 46, .08); b
 .tool.active .tool-key { background: rgba(255, 255, 255, .14); color: rgba(255, 255, 255, .82); }
 
 /* ---------- پنجره‌ها ---------- */
-.modal-backdrop { position: fixed; inset: 0; z-index: 80; display: grid; place-items: center; padding: calc(16px + var(--sat)) calc(16px + var(--sar)) calc(16px + var(--sab)) calc(16px + var(--sal)); background: rgba(13, 31, 28, .45); -webkit-backdrop-filter: blur(7px); backdrop-filter: blur(7px); animation: fadeIn .2s ease both; }
+.modal-backdrop { position: fixed; inset: 0; z-index: 80; display: grid; place-items: center; padding: calc(16px + var(--sat)) calc(16px + var(--sar)) calc(16px + var(--sab)) calc(16px + var(--sal)); background: rgba(13, 31, 28, .52); animation: fadeIn .2s ease both; }
 .modal { position: relative; width: min(570px, 100%); max-height: min(88vh, 760px); overflow-y: auto; padding: 24px 24px 20px; border-radius: 28px; scrollbar-width: thin; animation: modalIn .34s cubic-bezier(.2, .8, .2, 1) both; }
 .modal-x { position: absolute; top: 14px; left: 14px; background: rgba(25, 49, 46, .06); }
 .modal h2 { padding-left: 38px; font-size: 21px; font-weight: 800; line-height: 1.5; }
@@ -358,6 +358,21 @@ kbd { padding: 1px 5px; border-radius: 5px; background: rgba(25, 49, 46, .08); b
 .confirm-points { display: flex; flex-direction: column; gap: 6px; margin-top: 12px; padding: 0; list-style: none; font-size: 12px; color: var(--ink-soft); }
 .confirm-points li { display: flex; align-items: center; gap: 6px; }
 .confirm-points .ic { width: 14px; height: 14px; color: var(--teal); }
+
+/* انتخاب اندازه‌ی شهر در پنجره‌ی بازی جدید */
+.size-options { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 12px; }
+.size-opt { display: flex; flex-direction: column; align-items: flex-start; gap: 3px; padding: 10px 11px; border: 1.5px solid rgba(25, 49, 46, .1); border-radius: 15px; background: rgba(255, 255, 255, .55); color: var(--ink); text-align: right; cursor: pointer; transition: border-color .16s, background .16s, box-shadow .16s, transform .16s; }
+.size-opt:hover { background: rgba(255, 255, 255, .9); transform: translateY(-1px); }
+.size-opt .so-name { font-size: 13px; font-weight: 800; }
+.size-opt .so-dims { padding: 1px 7px; border-radius: 99px; background: var(--teal-soft); color: var(--teal-deep); font-size: 10px; font-weight: 700; white-space: nowrap; }
+.size-opt .so-desc { font-size: 10px; line-height: 1.7; color: var(--ink-soft); }
+.size-opt.active { border-color: #1c857b; background: linear-gradient(155deg, #e9f7f3, #d6efe8); box-shadow: 0 8px 18px -10px rgba(20, 95, 88, .55), inset 0 0 0 1px rgba(28, 133, 123, .25); }
+.size-opt.active .so-dims { background: #1c857b; color: #fffaf0; }
+@media (max-width: 560px) {
+  .size-options { grid-template-columns: 1fr; gap: 6px; }
+  .size-opt { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 2px 8px; padding: 8px 10px; }
+  .size-opt .so-desc { grid-column: 1 / -1; }
+}
 
 /* ---------- انیمیشن‌ها ---------- */
 @keyframes shimmer { 0% { transform: translateX(-110%); } 55%, 100% { transform: translateX(110%); } }
@@ -547,6 +562,8 @@ body[data-tool="hand"] #game { cursor: grab; }
 body[data-tool="hand"].panning #game,
 body.panning #game { cursor: grabbing; }
 body[data-tool="road"] #game,
+body[data-tool="avenue"] #game,
+body[data-tool="roundabout"] #game,
 body[data-tool="bulldoze"] #game,
 body[data-tool="house"] #game,
 body[data-tool="shop"] #game,
@@ -565,13 +582,12 @@ body[data-tool="water"] #game { cursor: crosshair; }
 #perfBtn.on:hover { background: #c8e9e2; }
 
 body.perf-lite .glass {
-  -webkit-backdrop-filter: none; backdrop-filter: none;
-  background: linear-gradient(150deg, rgba(255, 252, 245, .975), rgba(247, 241, 228, .955));
+  background: linear-gradient(150deg, rgba(255, 252, 245, .985), rgba(247, 241, 228, .965));
   box-shadow: 0 10px 22px -16px rgba(25, 48, 42, .4), inset 0 1px 0 rgba(255, 255, 255, .88);
 }
 body.perf-lite .brand-mark { filter: none; }
 body.perf-lite .goal-bar i::after { display: none; animation: none; }
-body.perf-lite .modal-backdrop { -webkit-backdrop-filter: none; backdrop-filter: none; background: rgba(13, 31, 28, .6); }
+body.perf-lite .modal-backdrop { background: rgba(13, 31, 28, .62); }
 body.perf-lite .stat.shake, body.perf-lite .goal-bump { animation: none; }
 body.perf-lite .toast { box-shadow: 0 6px 14px -8px rgba(0, 0, 0, .45); }
 body.perf-lite .dock { box-shadow: 0 10px 22px -12px rgba(21, 45, 39, .45), inset 0 1px 0 rgba(255, 255, 255, .9); }

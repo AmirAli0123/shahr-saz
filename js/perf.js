@@ -19,6 +19,8 @@ const Perf = {
   userChoice: false,  // کاربر خودش دستی انتخاب کرده
   autoTried: false,
   frameAvg: 16.7,
+  drawMs: 0,        // میانگین زمان رسم هر فریم (برای پایش)
+  bakeMs: 0,        // زمان آخرین بافت‌گیری ایستا
   slowTime: 0,
   warmup: 0,
 
@@ -122,11 +124,11 @@ const Perf = {
     this.warmup += ms;
     this.frameAvg = this.frameAvg * 0.94 + ms * 0.06;
     if (this.lite || this.userChoice || this.autoTried) return;
-    if (this.warmup < 4000) return;
+    if (this.warmup < 3000) return;
     if (document.visibilityState && document.visibilityState !== 'visible') { this.slowTime = 0; return; }
-    if (this.frameAvg > 30) {
+    if (this.frameAvg > 27) {
       this.slowTime += ms;
-      if (this.slowTime > 2400) {
+      if (this.slowTime > 1800) {
         this.autoTried = true;
         this.setLite(true, { auto: true });
         if (typeof toast === 'function') {

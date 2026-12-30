@@ -6,6 +6,27 @@
 let state = null;
 // هر بار که چیدمان ساختمان‌ها/درخت‌ها عوض شود زیاد می‌شود تا فهرست عمق‌محور صحنه بازسازی شود
 let sceneVersion = 0;
+// هر بار که جاده/بلوار/میدان عوض شود زیاد می‌شود تا ترافیک و بافت جاده‌ها بازسازی شوند
+let roadVersion = 0;
+
+function bumpRoadVersion() {
+  roadVersion++;
+  if (typeof Traffic !== 'undefined' && Traffic) Traffic.dirty = true;
+}
+
+/* مرکز چیدمان آغازین برای اندازه‌ی فعلی نقشه (برای نقشه‌ی متوسط همان ۹،۹ قبلی است) */
+function startCenter() {
+  const c = Math.floor(N / 2) - 1;
+  return { x: c, y: c };
+}
+function startRoadCoords() {
+  const c = startCenter();
+  return START_ROADS.map(([x, y]) => [x - 9 + c.x, y - 9 + c.y]);
+}
+function startBuildingCoords() {
+  const c = startCenter();
+  return START_BUILDINGS.map(([type, x, y]) => [type, x - 9 + c.x, y - 9 + c.y]);
+}
 
 /* رخدادهایی که لایه رابط کاربری به آن‌ها گوش می‌دهد */
 const engineEvents = {
@@ -30,14 +51,20 @@ function generateTerrain(seed) {
   const phase = rng() * Math.PI * 2;
   const grid = new Array(N * N);
 
+  // موقعیت رودخانه و برکه نسبت به اندازه‌ی نقشه تنظیم می‌شود
+  // (برای نقشه‌ی متوسط ۲۰×۲۰ دقیقاً همان مقادیر قبلی: لبه‌ی رود ۱۷٫۰۵ و برکه در ۳، ۱۶٫۳)
+  const riverBase = N - 2.95;
+  const pondX = N * 0.15, pondY = N - 3.7;
+  const pondRX = Math.max(1.9, N * 0.1275), pondRY = Math.max(1.4, N * 0.0925);
+
   for (let y = 0; y < N; y++) {
     for (let x = 0; x < N; x++) {
       let water = false;
       // رودخانه‌ی سمت راست نقشه
-      const edge = 17.05 + 0.72 * Math.sin(y * 0.68 + phase) + 0.22 * Math.sin(y * 1.7 + phase * 2);
+      const edge = riverBase + 0.72 * Math.sin(y * 0.68 + phase) + 0.22 * Math.sin(y * 1.7 + phase * 2);
       if (x > edge) water = true;
       // برکه‌ی کوچک پایین سمت چپ
-      const pdx = (x - 3.0) / 2.55, pdy = (y - 16.3) / 1.85;
+      const pdx = (x - pondX) / pondRX, pdy = (y - pondY) / pondRY;
       if (pdx * pdx + pdy * pdy < 1) water = true;
 
       grid[idx(x, y)] = {
@@ -49,12 +76,13 @@ function generateTerrain(seed) {
     }
   }
 
-  // درخت‌های پراکنده دور از محدوده‌ی اولیه
+  // درخت‌های پراکنده دور از محدوده‌ی اولیه‌ی شهرک
+  const sc = startCenter();
   for (let y = 0; y < N; y++) {
     for (let x = 0; x < N; x++) {
       const t = grid[idx(x, y)];
       if (t.water) continue;
-      const nearStart = x >= 6 && x <= 13 && y >= 6 && y <= 13;
+      const nearStart = x >= sc.x - 3 && x <= sc.x + 4 && y >= sc.y - 3 && y <= sc.y + 4;
       if (nearStart) continue;
       const r = rng();
       if (r < 0.105) {
@@ -64,14 +92,16 @@ function generateTerrain(seed) {
     }
   }
 
-  // چند درخت دست‌چین برای قاب‌بندی شهرک اولیه
-  const scenicTrees = [
-    [6, 7, 1], [13, 7, 3], [12, 6, 2], [6, 12, 2], [13, 12, 1],
-    [7, 13, 3], [11, 14, 2], [5, 10, 1], [14, 9, 2], [15, 8, 1],
-    [4, 8, 3], [15, 12, 1], [6, 5, 1], [12, 4, 2], [3, 4, 3],
-    [15, 15, 1], [13, 4, 1], [5, 14, 1], [7, 5, 2], [14, 13, 3]
+  // چند درخت دست‌چین برای قاب‌بندی شهرک اولیه (نسبت به مرکز چیدمان)
+  const scenicOffsets = [
+    [-3, -2, 1], [4, -2, 3], [3, -3, 2], [-3, 3, 2], [4, 3, 1],
+    [-2, 4, 3], [2, 5, 2], [-4, 1, 1], [5, 0, 2], [6, -1, 1],
+    [-5, -1, 3], [6, 3, 1], [-3, -4, 1], [3, -5, 2], [-6, -5, 3],
+    [6, 6, 1], [4, -5, 1], [-4, 5, 1], [-2, -4, 2], [5, 4, 3]
   ];
-  scenicTrees.forEach(([x, y, kind]) => {
+  scenicOffsets.forEach(([dx, dy, kind]) => {
+    const x = sc.x + dx, y = sc.y + dy;
+    if (!inMap(x, y)) return;
     const t = grid[idx(x, y)];
     if (t && !t.water && !isStartTile(x, y)) t.tree = kind;
   });
@@ -80,19 +110,22 @@ function generateTerrain(seed) {
 }
 
 function isStartTile(x, y) {
-  for (const [rx, ry] of START_ROADS) if (rx === x && ry === y) return true;
-  for (const [, bx, by] of START_BUILDINGS) if (bx === x && by === y) return true;
+  for (const [rx, ry] of startRoadCoords()) if (rx === x && ry === y) return true;
+  for (const [, bx, by] of startBuildingCoords()) if (bx === x && by === y) return true;
   return false;
 }
 
 /* ---------- ساختن بازی تازه ---------- */
-function newGame(seedOverride) {
+function newGame(seedOverride, sizeId) {
   const previousSound = state ? state.sound : true;
   const previousCoach = state ? state.coachDismissed : false;
+  const size = CITY_SIZES[sizeId] || (state && CITY_SIZES[state.size]) || CITY_SIZES[DEFAULT_SIZE];
+  N = size.n;
   const seed = (seedOverride !== undefined ? seedOverride : Math.floor(Math.random() * 1e9)) >>> 0;
 
   state = {
     version: 1,
+    size: size.id,
     seed,
     money: START_MONEY,
     day: 1,
@@ -111,13 +144,13 @@ function newGame(seedOverride) {
     stats: null
   };
 
-  START_ROADS.forEach(([x, y]) => {
+  startRoadCoords().forEach(([x, y]) => {
     const t = state.grid[idx(x, y)];
     t.tree = 0;
     t.water = false;
     t.b = makeBuilding('road', x, y, { age: 0, anim: 1 });
   });
-  START_BUILDINGS.forEach(([type, x, y]) => {
+  startBuildingCoords().forEach(([type, x, y]) => {
     const t = state.grid[idx(x, y)];
     t.tree = 0;
     t.water = false;
@@ -128,6 +161,7 @@ function newGame(seedOverride) {
   state.lastNet = state.stats.net;
   state.coachDismissed = false;
   sceneVersion++;
+  bumpRoadVersion();
   saveGame();
   return state;
 }
@@ -138,6 +172,7 @@ function saveGame() {
   try {
     const snapshot = {
       version: state.version,
+      size: state.size || DEFAULT_SIZE,
       seed: state.seed,
       money: state.money,
       day: state.day,
@@ -166,7 +201,11 @@ function loadGame() {
   if (!raw) return false;
   try {
     const data = JSON.parse(raw);
-    if (!data || data.version !== 1 || !Array.isArray(data.grid) || data.grid.length !== N * N) return false;
+    if (!data || data.version !== 1 || !Array.isArray(data.grid)) return false;
+    // اندازه‌ی نقشه را قبل از بررسی ابعاد شبکه تعیین کن (ذخیره‌های قدیمی بدون اندازه = شهر متوسط)
+    const size = CITY_SIZES[data.size] || CITY_SIZES[DEFAULT_SIZE];
+    if (data.grid.length !== size.n * size.n) return false;
+    N = size.n;
     if (typeof data.money !== 'number' || !isFinite(data.money)) return false;
 
     // اعتبارسنجی سبک سلول‌ها
@@ -180,11 +219,13 @@ function loadGame() {
         t.b.anim = 1;
         t.b.flash = 0;
         t.b.upgraded = false;
+        if (t.b.invested === undefined) t.b.invested = DEFS[t.b.type].cost;
       }
     }
 
     state = {
       version: 1,
+      size: size.id,
       seed: data.seed >>> 0,
       money: Math.round(data.money),
       day: Math.max(1, data.day | 0 || 1),
@@ -205,6 +246,7 @@ function loadGame() {
     computeStats();
     state.lastNet = state.stats.net;
     sceneVersion++;
+    bumpRoadVersion();
     return true;
   } catch (err) {
     return false;
@@ -233,7 +275,7 @@ function hasAdjacentRoad(x, y) {
     const nx = x + dx, ny = y + dy;
     if (!inMap(nx, ny)) continue;
     const b = state.grid[idx(nx, ny)].b;
-    if (b && b.type === 'road') return true;
+    if (b && isRoadType(b.type)) return true;
   }
   return false;
 }
@@ -245,9 +287,17 @@ function roadNeighbors(x, y) {
     const nx = x + dx, ny = y + dy;
     if (!inMap(nx, ny)) continue;
     const b = state.grid[idx(nx, ny)].b;
-    if (b && b.type === 'road') list.push([dx, dy]);
+    if (b && isRoadType(b.type)) list.push([dx, dy]);
   }
   return list;
+}
+
+/* گره‌ی چهارراه/سه‌راه: کاشی جاده یا بلوار با حداقل سه همسایه‌ی جاده‌ای (میدان چراغ ندارد) */
+function isSignalJunction(x, y) {
+  if (!inMap(x, y)) return false;
+  const b = state.grid[idx(x, y)].b;
+  if (!b || (b.type !== 'road' && b.type !== 'avenue')) return false;
+  return roadNeighbors(x, y).length >= 3;
 }
 
 /* ---------- محاسبه وضعیت شهر ---------- */
@@ -290,15 +340,16 @@ function computeStats() {
   const buildings = [];
   let popCap = 0, jobs = 0, powerDemand = 0, waterDemand = 0, powerCap = 0, waterCap = 0;
   let upkeepExact = 0, disconnected = 0, shopPotential = 0, factoryPotential = 0;
-  let connectedBuildings = 0;
+  let connectedBuildings = 0, roadCount = 0;
 
   for (let i = 0; i < state.grid.length; i++) {
     const b = state.grid[i].b;
     if (!b) continue;
     counts[b.type] = (counts[b.type] || 0) + 1;
-    if (b.type === 'road') {
-      upkeepExact += 0.35;
+    if (isRoadType(b.type)) {
+      upkeepExact += DEFS[b.type].upkeep || 0.35;
       connectedBuildings++;
+      roadCount++;
       continue;
     }
     buildings.push(b);
@@ -400,7 +451,8 @@ function computeStats() {
     net,
     connectedBuildings,
     disconnected,
-    buildingsCount: buildings.length + counts.road,
+    roadCount,
+    buildingsCount: buildings.length + roadCount,
     greenPct: 0,
     pollPct: 0
   };
@@ -438,6 +490,7 @@ function buildAt(type, x, y, opts = {}) {
   t.b = b;
   t.tree = 0;
   sceneVersion++;
+  if (isRoadType(type)) bumpRoadVersion();
 
   computeStats();
   emitEngine('build', { type, x, y, b, cost: def.cost });
@@ -455,6 +508,7 @@ function bulldozeAt(x, y, opts = {}) {
   state.money += refund;
   t.b = null;
   sceneVersion++;
+  if (isRoadType(b.type)) bumpRoadVersion();
   if (state.selected && state.selected.x === x && state.selected.y === y) state.selected = null;
 
   let st = computeStats();

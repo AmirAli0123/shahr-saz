@@ -23,7 +23,8 @@ const UI_IDS = [
   'pulsePanel', 'pulseContent', 'pulseSub', 'pulseMood', 'pulseNet', 'pulseNetSub',
   'pulseJobs', 'pulseJobsSub', 'pulseGreenVal', 'pulseGreenBar', 'pulsePollVal', 'pulsePollBar', 'pulseNote',
   'inspectorContent', 'zoomIn', 'zoomOut', 'zoomFit', 'coach', 'coachClose', 'toasts',
-  'dockToolIcon', 'toolName', 'toolDesc', 'tools', 'modalBackdrop', 'modal', 'modalClose', 'modalContent'
+  'dockToolIcon', 'toolName', 'toolDesc', 'tools', 'modalBackdrop', 'modal', 'modalClose', 'modalContent',
+  'brandSize'
 ];
 
 const MISSION_TIPS = {
@@ -109,10 +110,26 @@ function initUI() {
     if (e.target === UI.dom.modalBackdrop) closeModal();
   });
   UI.dom.modalContent.addEventListener('click', e => {
+    // انتخاب اندازه‌ی شهر در پنجره‌ی بازی جدید
+    const sizeEl = e.target.closest('[data-size]');
+    if (sizeEl) {
+      const opts = UI.dom.modalContent.querySelectorAll('[data-size]');
+      opts.forEach(o => {
+        const on = o === sizeEl;
+        o.classList.toggle('active', on);
+        o.setAttribute('aria-checked', on ? 'true' : 'false');
+      });
+      Sound.play('click');
+      return;
+    }
     const actionEl = e.target.closest('[data-modal-action]');
     if (actionEl) {
       const action = actionEl.dataset.modalAction;
-      if (action === 'confirm-new') beginFreshGame();
+      if (action === 'confirm-new') {
+        const sel = UI.dom.modalContent.querySelector('[data-size].active');
+        const size = sel ? sel.dataset.size : (state && state.size) || DEFAULT_SIZE;
+        beginFreshGame(size);
+      }
       return;
     }
     if (e.target.closest('[data-modal-close]')) closeModal();
@@ -178,6 +195,10 @@ function updateDock() {
       costEl.textContent = faNum(def.cost);
       costEl.classList.toggle('cant', state.money < def.cost);
     }
+  }
+  if (UI.dom.brandSize) {
+    const sz = CITY_SIZES[state.size] || CITY_SIZES[DEFAULT_SIZE];
+    UI.dom.brandSize.textContent = sz.name + ' • ' + fa(N) + '×' + fa(N);
   }
   const cur = DEFS[state.tool] || DEFS.hand;
   document.body.dataset.tool = state.tool;
@@ -372,13 +393,26 @@ function updatePulse(st) {
 }
 
 /* ---------- بازرس ساختمان ---------- */
+const ROAD_INSPECT = {
+  road: {
+    title: 'جاده', desc: 'جاده‌ها ساختمان‌ها را به شهر وصل می‌کنند؛ هر واحد ۱۲ سکه هزینه دارد. در چهارراه‌ها خودکار چراغ راهنمایی نصب می‌شود.'
+  },
+  avenue: {
+    title: 'بلوار', desc: 'بلوار خیابانی پهن با دو خط عبوری، نوار سبز میانی و چراغ‌های روشن است. گران‌تر از جاده اما شیک‌تر و پرظرفیت‌تر.'
+  },
+  roundabout: {
+    title: 'میدان', desc: 'میدان ترافیک چهارراه‌ها را روان می‌کند؛ خودروها داخل آن دور می‌زنند و از خروجی دلخواه بیرون می‌آیند.'
+  }
+};
+
 function inspectorHTML(b) {
   const def = DEFS[b.type];
-  const isRoad = b.type === 'road';
+  const isRoad = isRoadType(b.type);
+  const roadInfo = isRoad ? (ROAD_INSPECT[b.type] || ROAD_INSPECT.road) : null;
   const x = b.x, y = b.y;
   const level = clamp(b.level || 1, 1, def.maxLevel || 1);
   const refund = Math.round(b.invested * REFUND_RATE);
-  const title = displayName(b);
+  const title = isRoad ? roadInfo.title : displayName(b);
 
   let html = `<div class="insp-head">` +
     `<span class="insp-head-tag">${svgUse('pin')} بازرسی ساختمان</span>` +
@@ -394,14 +428,23 @@ function inspectorHTML(b) {
   html += `<div class="insp-title-row">` +
     `<span class="insp-icon">${svgUse(def.icon)}</span>` +
     `<div><h3>${escHtml(title)}</h3>` +
-    `<div class="insp-sub">${escHtml(isRoad ? 'جاده' : def.name)} • زمین (${fa(x + 1)}، ${fa(y + 1)}) • سطح ${fa(level)}</div>${pips}</div>` +
+    `<div class="insp-sub">${escHtml(roadInfo ? roadInfo.title : def.name)} • زمین (${fa(x + 1)}، ${fa(y + 1)}) • سطح ${fa(level)}</div>${pips}</div>` +
     `</div>`;
-  html += `<p class="insp-desc">${escHtml(isRoad ? 'جاده‌ها ساختمان‌ها را به شهر وصل می‌کنند؛ هر واحد ۱۲ سکه هزینه دارد.' : (def.desc || ''))}</p>`;
+  html += `<p class="insp-desc">${escHtml(isRoad ? roadInfo.desc : (def.desc || ''))}</p>`;
 
   const stats = [];
   if (isRoad) {
-    stats.push(['نگهداری روزانه', '۰٫۳۵ سکه']);
+    stats.push(['نگهداری روزانه', `${fa1(def.upkeep || 0.35)} سکه`]);
     stats.push(['بازگشت تخریب', `+${faNum(refund)} سکه`]);
+    const dirs = roadNeighbors(x, y);
+    if (b.type !== 'roundabout') {
+      if (dirs.length >= 3) stats.push(['چراغ راهنمایی', 'فعال • چهارراه']);
+      else if (dirs.length === 1) stats.push(['وضعیت', 'بن‌بست']);
+      else if (dirs.length === 2) stats.push(['وضعیت', 'مسیر پیوسته']);
+      else stats.push(['وضعیت', 'بدون اتصال']);
+    } else {
+      stats.push(['خروجی‌های متصل', `${fa(dirs.length)} مسیر`]);
+    }
   } else {
     if (def.cap) stats.push(['ظرفیت ساکنان', `${fa(levelValue(def.cap, level))} نفر`]);
     if (def.jobs) {
@@ -422,7 +465,16 @@ function inspectorHTML(b) {
   const chips = [];
   const addChip = (text, cls = '', icon = 'check') => { chips.push({ text, cls, icon }); };
   if (isRoad) {
-    addChip('بخشی از شبکه‌ی شهر', '', 'road');
+    if (b.type === 'avenue') {
+      addChip('دو خط عبوری', '', 'road');
+      addChip('نوار سبز میانی', '', 'leaf');
+    } else if (b.type === 'roundabout') {
+      addChip('گردش روان ترافیک', '', 'road');
+      addChip('جزیره‌ی سبز', '', 'leaf');
+    } else {
+      addChip('بخشی از شبکه‌ی شهر', '', 'road');
+      if (isSignalJunction(x, y)) addChip('چراغ راهنمایی فعال', '', 'spark');
+    }
   } else {
     if (def.requiresRoad) {
       if (hasAdjacentRoad(x, y)) addChip('دسترسی به جاده', '', 'check');
@@ -562,11 +614,14 @@ function openHelpModal() {
   const cards = [
     ['hand', 'دست و جابه‌جایی', 'با ابزار دست، نقشه را بکش و جابه‌جا کن؛ روی هر ساختمان کلیک کن تا جزئیاتش را ببینی.'],
     ['road', 'جاده‌کشی', 'جاده را انتخاب کن و روی زمین خالی بکش. خانه، فروشگاه، کارگاه، مدرسه و تأسیسات باید کنار جاده باشند.'],
+    ['avenue', 'بلوار و میدان', 'بلوار خیابانی پهن با دو خط عبوری و نوار سبز میانی است و میدان ترافیک را دور خودش می‌چرخاند. جاده‌ها را از هر طرف به میدان وصل کن.'],
+    ['roundabout', 'ترافیک و چراغ راهنمایی', 'خودروها در خیابان‌ها رفت‌وآمد می‌کنند؛ در چهارراه‌ها چراغ راهنمایی خودکار نصب می‌شود و ماشین‌ها پشت چراغ قرمز می‌ایستند. هرچه شهر پرجمعیت‌تر شود ترافیک بیشتر می‌شود.'],
     ['house', 'ساخت‌وساز', 'خانه، فروشگاه، کارگاه، پارک، مدرسه، نیروگاه و برج آب را از نوار پایین انتخاب کن و روی کاشی مناسب کلیک کن.'],
     ['coin', 'اقتصاد روزانه', 'هر روز درآمد و هزینه‌ها حساب می‌شود. فروشگاه و کارگاه با نیروی کار کافی درآمد می‌سازند و خانه‌ها جمعیت را بالا می‌برند.'],
     ['spark', 'نوسازی ساختمان‌ها', 'ساختمان‌ها با گذر روزها و فراهم بودن جاده، برق و آب، فضای سبز و شادکامی، خودشان بزرگ‌تر و مدرن‌تر می‌شوند.'],
     ['drop', 'برق، آب و آلودگی', 'نیروگاه برق و برج آب، آب شهر را تأمین می‌کنند. کارگاه و نیروگاه آلودگی می‌سازند؛ آن‌ها را از خانه‌ها دور بساز.'],
-    ['gauge', 'گوشی و حالت بهینه', 'اگر با گوشی وارد شوی، بازی خودکار حالت لمسی و سبک را فعال می‌کند: یک انگشت برای ساخت و کشیدن، دو انگشت برای جابه‌جایی و بزرگ‌نمایی. با دکمه‌ی سرعت‌سنجِ بالا (یا کلید O) هر وقت خواستی حالت بهینه را دستی روشن یا خاموش کن.']
+    ['target', 'اندازه‌ی شهر', 'وقتی «بازی جدید» را بزنی می‌توانی شهر کوچک (۱۴×۱۴)، متوسط (۲۰×۲۰) یا بزرگ (۲۸×۲۸) را انتخاب کنی. شهر کوچک روی گوشی‌های ضعیف‌تر روان‌تر است.'],
+    ['gauge', 'گوشی و حالت بهینه', 'اگر با گوشی وارد شوی، بازی خودکار حالت لمسی و بهینه را فعال می‌کند: یک انگشت برای ساخت و کشیدن، دو انگشت برای جابه‌جایی و بزرگ‌نمایی. حالت بهینه گرافیک را سبک‌تر، انیمیشن‌ها را کمتر و بازی را بسیار روان‌تر می‌کند. با دکمه‌ی سرعت‌سنجِ بالا (یا کلید O) هر وقت خواستی روشن یا خاموشش کن.']
   ];
   const helpHtml =
     `<div class="modal-kicker">${svgUse('spark')} راهنمای شهرساز</div>` +
@@ -576,7 +631,7 @@ function openHelpModal() {
       `<div class="help-card"><span class="hc-ic">${svgUse(ic)}</span><div><strong>${escHtml(t)}</strong><p>${escHtml(p)}</p></div></div>`
     ).join('') + `</div>` +
     `<div class="help-keys">` +
-      `<span><kbd>H</kbd> دست</span><span><kbd>R</kbd> جاده</span><span><kbd>۱</kbd> تا <kbd>۷</kbd> ساختمان‌ها</span>` +
+      `<span><kbd>H</kbd> دست</span><span><kbd>R</kbd> جاده</span><span><kbd>B</kbd> بلوار</span><span><kbd>C</kbd> میدان</span><span><kbd>۱</kbd> تا <kbd>۷</kbd> ساختمان‌ها</span>` +
       `<span><kbd>X</kbd> تخریب</span><span><kbd>Space</kbd> جابه‌جایی موقت</span><span><kbd>P</kbd> توقف / ادامه</span>` +
       `<span><kbd>O</kbd> حالت بهینه</span><span><kbd>F</kbd> نمای کلی</span><span><kbd>+</kbd> / <kbd>−</kbd> بزرگ‌نمایی</span><span><kbd>Esc</kbd> لغو</span>` +
     `</div>` +
@@ -585,11 +640,22 @@ function openHelpModal() {
 }
 
 function openNewGameModal() {
+  const current = (state && state.size) || DEFAULT_SIZE;
+  const sizeBtns = SIZE_ORDER.map(id => {
+    const sz = CITY_SIZES[id];
+    const on = id === current;
+    return `<button type="button" class="size-opt${on ? ' active' : ''}" role="radio" aria-checked="${on ? 'true' : 'false'}" data-size="${id}">` +
+      `<span class="so-name">${escHtml(sz.name)}</span>` +
+      `<span class="so-dims">${fa(sz.n)}×${fa(sz.n)} زمین</span>` +
+      `<span class="so-desc">${escHtml(sz.desc)}</span>` +
+    `</button>`;
+  }).join('');
   const html =
     `<div class="confirm-art">${svgUse('reset')}</div>` +
     `<div class="modal-kicker">${svgUse('reset')} شروع تازه</div>` +
     `<h2 id="modalTitle">تپه‌سبز را از نو بسازیم؟</h2>` +
-    `<p class="modal-lead">اگر بازی جدید را شروع کنی، شهر فعلی و پیشرفت اهدافت پاک می‌شود و یک شهرک تازه با نقشه‌ای نو در انتظارت خواهد بود.</p>` +
+    `<p class="modal-lead">اگر بازی جدید را شروع کنی، شهر فعلی و پیشرفت اهدافت پاک می‌شود و یک شهرک تازه با نقشه‌ای نو در انتظارت خواهد بود. اول اندازه‌ی شهر را انتخاب کن:</p>` +
+    `<div class="size-options" role="radiogroup" aria-label="اندازه‌ی شهر">${sizeBtns}</div>` +
     `<ul class="confirm-points">` +
       `<li>${svgUse('check')} سرمایه‌ی آغازین: ۱۴۵۰ سکه</li>` +
       `<li>${svgUse('check')} نقشه و رودخانه‌ی تازه</li>` +

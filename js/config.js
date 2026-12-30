@@ -3,7 +3,15 @@
 /* ============================================================
    شهرساز | تپه‌سبز — پیکربندی بازی
    ============================================================ */
-const N = 20;
+/* اندازه‌ی نقشه (N) در زمان اجرا بر اساس اندازه‌ی شهر انتخاب‌شده تنظیم می‌شود */
+const CITY_SIZES = {
+  small: { id: 'small', name: 'شهر کوچک', n: 14, desc: 'نقشه‌ی جمع‌وجور و سریع؛ مناسب شروع و بازی روی گوشی' },
+  medium: { id: 'medium', name: 'شهر متوسط', n: 20, desc: 'نقشه‌ی کلاسیک تپه‌سبز با فضای کافی برای رشد' },
+  large: { id: 'large', name: 'شهر بزرگ', n: 28, desc: 'دشت وسیع با رودخانه‌ی بلند؛ برای امپراتوری‌های بزرگ' }
+};
+const SIZE_ORDER = ['small', 'medium', 'large'];
+const DEFAULT_SIZE = 'medium';
+let N = CITY_SIZES[DEFAULT_SIZE].n;
 const TW = 68, TH = 34, HW = 34, HH = 17;
 const DAY_SECONDS = 22;          // طول یک شبانه‌روز در سرعت عادی
 const START_HOUR = 9;
@@ -11,7 +19,10 @@ const SAVE_KEY = 'shahr_saz_tapehsabz_v1';
 const START_MONEY = 1450;
 const REFUND_RATE = 0.35;
 
-const TOOL_ORDER = ['hand', 'road', 'house', 'shop', 'factory', 'park', 'school', 'power', 'water', 'bulldoze'];
+const TOOL_ORDER = ['hand', 'road', 'avenue', 'roundabout', 'house', 'shop', 'factory', 'park', 'school', 'power', 'water', 'bulldoze'];
+const ROAD_TYPES = ['road', 'avenue', 'roundabout'];
+function isRoadType(type) { return type === 'road' || type === 'avenue' || type === 'roundabout'; }
+const STOP_T = 0.66; // فاصله‌ی خط توقف از مرکز کاشی مبدأ (بر حسب کاشی)
 
 const DEFS = {
   hand: {
@@ -22,10 +33,22 @@ const DEFS = {
     desc: 'با دست می‌توانی نقشه را جابه‌جا کنی و با کلیک روی هر ساختمان، جزئیاتش را ببینی.'
   },
   road: {
-    name: 'جاده', icon: 'road', cost: 12, keys: ['KeyR'], short: 'جاده',
+    name: 'جاده', icon: 'road', cost: 12, keys: ['KeyR'], short: 'جاده', upkeep: 0.35,
     hint: 'کلیک کن و بکش تا خیابان بسازی.',
     touchHint: 'انگشتت را روی زمین بکش تا خیابان بسازی.',
-    desc: 'جاده‌ها ساختمان‌ها را به شهر وصل می‌کنند. هر واحد ۱۲ سکه.'
+    desc: 'جاده‌ها ساختمان‌ها را به شهر وصل می‌کنند. هر واحد ۱۲ سکه. در چهارراه‌ها خودکار چراغ راهنمایی نصب می‌شود.'
+  },
+  avenue: {
+    name: 'بلوار', icon: 'avenue', cost: 26, keys: ['KeyB'], short: 'بلوار', upkeep: 0.7,
+    hint: 'بلوار پهن با دو خط عبوری و فضای سبز میانی بکش.',
+    touchHint: 'انگشتت را بکش تا بلوار پهن با دو خط بسازی.',
+    desc: 'بلوار خیابانی پهن با دو خط عبوری، نوار سبز میانی و چراغ‌های روشن است. گران‌تر است اما شیک‌تر و پرظرفیت‌تر.'
+  },
+  roundabout: {
+    name: 'میدان', icon: 'roundabout', cost: 34, keys: ['KeyC'], short: 'میدان', upkeep: 0.9,
+    hint: 'میدان گردش بساز و جاده‌ها را از هر طرف به آن وصل کن.',
+    touchHint: 'برای ساخت میدان روی زمین ضربه بزن.',
+    desc: 'میدان ترافیک چهارراه‌ها را روان می‌کند و با درخت وسطش جلوه‌ی شهر را زیباتر. خودروها داخل آن دور می‌زنند.'
   },
   house: {
     name: 'خانه', icon: 'house', cost: 65, keys: ['Digit1'], requiresRoad: true, maxLevel: 3, short: 'خانه',

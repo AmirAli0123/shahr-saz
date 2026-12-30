@@ -102,7 +102,7 @@ function toggleOptimize() {
   Sound.unlock();
   Sound.play('click');
   if (lite) {
-    toast('حالت بهینه روشن شد: گرافیک سبک‌تر، افکت کمتر و بازی روان‌تر.', 'success', 'gauge', 3000);
+    toast('حالت بهینه روشن شد: رزولوشن کمتر، ترافیک سبک‌تر، بدون هاله و انیمیشن‌های اضافه.', 'success', 'gauge', 3200);
   } else {
     toast('حالت بهینه خاموش شد: گرافیک کامل با همه‌ی جزئیات.', 'info', 'gauge', 2600);
   }
@@ -113,7 +113,7 @@ function onBuildEvent(payload) {
   const { type, x, y, b, cost } = payload;
   const w = cellWorld(x, y);
   const now = performance.now();
-  if (type === 'road') {
+  if (isRoadType(type)) {
     FX.build('road', w.x, w.y);
     if (now - lastRoadSound > 68) { Sound.play('road'); lastRoadSound = now; }
     if (now - lastRoadPopup > 170) {
@@ -202,23 +202,25 @@ function cancelPointerState() {
   document.body.classList.remove('panning');
 }
 
-function beginFreshGame() {
+function beginFreshGame(size) {
   closeModal();
   cancelPointerState();
-  newGame();
+  newGame(undefined, size || (state && state.size) || DEFAULT_SIZE);
   state.tool = 'hand';
   state.selected = null;
   state.speed = 1;
   lastNonZeroSpeed = 1;
   Sound.setEnabled(state.sound !== false);
   FX.clear();
+  if (typeof Traffic !== 'undefined') { Traffic.cars = []; Traffic.dirty = true; }
   UI.objSig = '';
   UI.inspSig = '';
   UI.objRefs = {};
   fitCamera();
   updateAllUI(true);
   saveGame();
-  toast('شهر تازه‌ای در انتظار توست؛ از کشیدن جاده شروع کن!', 'success', 'spark', 3400);
+  const sz = CITY_SIZES[state.size] || CITY_SIZES[DEFAULT_SIZE];
+  toast(`${sz.name} (${fa(N)}×${fa(N)}) آماده شد؛ از کشیدن جاده شروع کن!`, 'success', 'spark', 3400);
 }
 
 /* ---------- نما و اشاره‌گر ---------- */
@@ -278,7 +280,7 @@ function onTap(pos) {
     }
     return;
   }
-  if (tool === 'road' || tool === 'bulldoze') return;
+  if (isRoadType(tool) || tool === 'bulldoze') return;
   buildAt(tool, t.x, t.y);
   updateAllUI();
 }
@@ -300,22 +302,24 @@ function tilesOnLine(x0, y0, x1, y1) {
   return pts;
 }
 
-function attemptRoadAt(x, y, first) {
+function attemptRoadAt(x, y, first, type) {
   if (!inMap(x, y)) return false;
-  const chk = canPlace('road', x, y);
+  const kind = isRoadType(type) ? type : 'road';
+  const chk = canPlace(kind, x, y);
   if (!chk.ok) {
-    if (first) emitEngine('invalid', { type: 'road', x, y, reason: chk.reason });
+    if (first) emitEngine('invalid', { type: kind, x, y, reason: chk.reason });
     return false;
   }
-  const res = buildAt('road', x, y, { quiet: true });
+  const res = buildAt(kind, x, y, { quiet: true });
   return !!res.ok;
 }
 
-function startRoadDrag(e, pos) {
-  gesture = { mode: 'road', pointerId: e.pointerId, lastTile: null };
+function startRoadDrag(e, pos, type) {
+  const kind = isRoadType(type) ? type : 'road';
+  gesture = { mode: 'road', pointerId: e.pointerId, lastTile: null, tool: kind };
   const t = screenToTile(pos.x, pos.y);
   if (inMap(t.x, t.y)) {
-    attemptRoadAt(t.x, t.y, true);
+    attemptRoadAt(t.x, t.y, true, kind);
     gesture.lastTile = { x: t.x, y: t.y };
   }
 }
@@ -326,11 +330,12 @@ function handleRoadMove(pos) {
   if (!inMap(t.x, t.y)) return;
   const last = gesture.lastTile;
   if (last && last.x === t.x && last.y === t.y) return;
+  const kind = gesture.tool || 'road';
   if (last) {
     const line = tilesOnLine(last.x, last.y, t.x, t.y);
-    for (let i = 1; i < line.length; i++) attemptRoadAt(line[i].x, line[i].y, false);
+    for (let i = 1; i < line.length; i++) attemptRoadAt(line[i].x, line[i].y, false, kind);
   } else {
-    attemptRoadAt(t.x, t.y, false);
+    attemptRoadAt(t.x, t.y, false, kind);
   }
   gesture.lastTile = { x: t.x, y: t.y };
 }
@@ -410,8 +415,8 @@ function onPointerDown(e) {
     startPan(e, pos, false);
   } else if (tool === 'hand') {
     startPan(e, pos, true);
-  } else if (tool === 'road') {
-    startRoadDrag(e, pos);
+  } else if (isRoadType(tool)) {
+    startRoadDrag(e, pos, tool);
   } else if (tool === 'bulldoze') {
     startBulldozeDrag(e, pos);
   } else {
@@ -711,7 +716,9 @@ function frame(ts) {
   handleKeyPan(dt);
   advanceFrame(Math.min(rawDt, 0.08));
   refreshHover();
+  const drawStart = performance.now();
   drawScene();
+  Perf.drawMs = Perf.drawMs * 0.9 + (performance.now() - drawStart) * 0.1;
 
   // ذخیره‌ی خودکار دوره‌ای (حتی اگر کاربر هیچ اقدامی نکند و صفحه ناگهانی بسته شود)
   saveAccum += rawDt;
@@ -721,7 +728,7 @@ function frame(ts) {
   }
 
   uiAccumulator += dt;
-  const uiStep = Perf.lite ? 0.24 : 0.14;
+  const uiStep = Perf.lite ? 0.3 : 0.18;
   if (uiAccumulator >= uiStep) {
     uiAccumulator = 0;
     updateAllUI();

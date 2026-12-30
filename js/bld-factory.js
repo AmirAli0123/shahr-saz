@@ -107,8 +107,6 @@ function drawFactoryMonitor(ctx, cx, baseY, spec, pal, lit) {
   const fr = lit ? 'rgba(96,60,28,.62)' : '#5f4a3b';
   ctx.save();
   if (lit) {
-    ctx.shadowColor = 'rgba(255,188,82,.6)';
-    ctx.shadowBlur = 5;
   }
   for (let i = 0; i < 3; i++) {
     const t0 = 0.08 + i * 0.3, t1 = t0 + 0.22;
@@ -146,8 +144,6 @@ function drawFactory(ctx, b, cx, cy, opts = {}) {
 
   if (lit) {
     ctx.save();
-    ctx.shadowColor = 'rgba(255,188,82,.6)';
-    ctx.shadowBlur = 6;
     drawFactoryPanes(ctx, cx, cy, lvl, f, h, true, frame, s);
     drawFactoryMonitor(ctx, cx, cy - h + 1, spec, { left: roofC, right: shade(roofC, -0.14), top: shade(roofC, 0.06) }, true);
     ctx.restore();
@@ -155,8 +151,7 @@ function drawFactory(ctx, b, cx, cy, opts = {}) {
     for (const ch of spec.ch) {
       const bx = cx + ch.x, by = cy + ch.baseY - ch.h - 1.2;
       ctx.save();
-      ctx.shadowColor = 'rgba(255,96,72,.9)';
-      ctx.shadowBlur = 9;
+      fillCircle(ctx, bx, by, 4.2, 'rgba(255,110,84,.28)');
       fillCircle(ctx, bx, by, 2.1, 'rgba(255,124,94,.95)');
       ctx.restore();
       fillCircle(ctx, bx, by, 1.1, '#fff0d2');

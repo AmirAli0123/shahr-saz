@@ -36,8 +36,6 @@ function drawWaterPumpHouse(ctx, cx, cy, sp, lit) {
   const pal = { left: wall, right: shade(wall, -0.14), top: shade(wall, 0.08) };
   if (lit) {
     ctx.save();
-    ctx.shadowColor = 'rgba(255,188,82,.6)';
-    ctx.shadowBlur = 5;
     const W = [cx - rx, cy], S = [cx, cy + ry], E = [cx + rx, cy];
     pane(ctx, W, S, 0.16, 0.56, 7.5, 13.4, true, { fill: '#ffcf70', frame: 'rgba(96,60,28,.62)', lw: 0.95 });
     pane(ctx, S, E, 0.24, 0.46, 5.8, 10.2, true, { fill: '#ffcf70', frame: 'rgba(96,60,28,.62)', lw: 0.95 });
@@ -90,8 +88,7 @@ function drawWater(ctx, b, cx, cy, opts = {}) {
     // چراغ چشمک‌زن بالای مخزن
     const blink = 0.55 + 0.45 * Math.sin(View.time * 2.6 + (b.seed || 0));
     ctx.save();
-    ctx.shadowColor = 'rgba(255,104,80,.95)';
-    ctx.shadowBlur = 11;
+    fillCircle(ctx, cx, cy + tTop - sp.roofH - 5, 4.8, `rgba(255,104,80,${0.2 + 0.14 * blink})`);
     fillCircle(ctx, cx, cy + tTop - sp.roofH - 5, 2.2, `rgba(255,132,102,${0.55 + 0.45 * blink})`);
     ctx.restore();
     fillCircle(ctx, cx, cy + tTop - sp.roofH - 5, 1.05, '#fff1d8');

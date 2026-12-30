@@ -24,8 +24,7 @@ function drawCoolingTower(ctx, bx, baseY, tw, lit) {
     // چراغ‌های هشدار لبه‌ی برج
     for (const dx of [-rxT * 0.62, rxT * 0.62]) {
       ctx.save();
-      ctx.shadowColor = 'rgba(255,110,84,.95)';
-      ctx.shadowBlur = 10;
+      fillCircle(ctx, bx + dx, topY + 1.2, 4.0, 'rgba(255,110,84,.25)');
       fillCircle(ctx, bx + dx, topY + 1.2, 1.9, 'rgba(255,128,98,.95)');
       ctx.restore();
     }
@@ -109,8 +108,7 @@ function drawCoolingTower(ctx, bx, baseY, tw, lit) {
 function drawPowerStack(ctx, bx, baseY, st, lit) {
   if (lit) {
     ctx.save();
-    ctx.shadowColor = 'rgba(255,110,84,.95)';
-    ctx.shadowBlur = 9;
+    fillCircle(ctx, bx, baseY - st.h - 2, 3.8, 'rgba(255,110,84,.25)');
     fillCircle(ctx, bx, baseY - st.h - 2, 1.8, 'rgba(255,128,98,.95)');
     ctx.restore();
     return;
@@ -165,8 +163,6 @@ function drawPower(ctx, b, cx, cy, opts = {}) {
     // در پاس نورپردازی شب فقط پنجره‌ها و چراغ‌ها کشیده می‌شوند؛
     // بدنه‌ی ساختمان نباید اینجا رسم شود (وگرنه با ترکیب نوری سفید می‌شود).
     ctx.save();
-    ctx.shadowColor = 'rgba(255,196,88,.72)';
-    ctx.shadowBlur = 6;
     drawPowerPanes(ctx, cx, cy, sp, true);
     ctx.restore();
     drawLightningBadge(ctx, cx - rx * 0.17, cy - 12.8, 1.02, 'rgba(255,206,110,.9)', 'rgba(255,230,160,.4)');

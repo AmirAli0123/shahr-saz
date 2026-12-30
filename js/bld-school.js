@@ -119,8 +119,6 @@ function drawSchool(ctx, b, cx, cy, opts = {}) {
 
   if (lit) {
     ctx.save();
-    ctx.shadowColor = 'rgba(255,188,82,.6)';
-    ctx.shadowBlur = 6;
     drawSchoolPanes(ctx, cx, cy, sp, true, b.seed);
     ctx.restore();
     drawSchoolClock(ctx, cx, cy, sp, true);

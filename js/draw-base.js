@@ -268,10 +268,17 @@ function resizeCanvas() {
   View.h = h;
   const lite = typeof Perf !== 'undefined' && Perf.lite;
   const rawDpr = window.devicePixelRatio || 1;
-  // حالت بهینه: سقف تراکم پیکسلی ۱ + کمی کاهش رزولوشن داخلی → بار بسیار کمتر روی GPU/CPU
-  View.dpr = lite ? Math.min(rawDpr, 1) : Math.min(rawDpr, 2);
-  View.renderScale = lite ? 0.85 : 1;
-  View.pxRatio = View.dpr * View.renderScale;
+  // سقف تراکم پیکسلی + سقف تعداد پیکسل کل بوم:
+  // حالت عادی: حداکثر ۱٫۵ برابر (به‌جای ۲) و حداکثر ~۴ میلیون پیکسل
+  // حالت بهینه: حداکثر ۱ برابر × ۰٫۷۲ و حداکثر ~۶۵۰ هزار پیکسل → بار بسیار کمتر روی GPU/CPU
+  let ratio = lite ? Math.min(rawDpr, 1) * 0.72 : Math.min(rawDpr, 1.5);
+  const maxPixels = lite ? 650000 : 4000000;
+  const area = Math.max(1, w * h);
+  if (area * ratio * ratio > maxPixels) ratio = Math.sqrt(maxPixels / area);
+  ratio = Math.max(0.4, ratio);
+  View.dpr = lite ? Math.min(rawDpr, 1) : Math.min(rawDpr, 1.5);
+  View.renderScale = ratio / (lite ? Math.min(rawDpr, 1) : Math.min(rawDpr, 1.5));
+  View.pxRatio = ratio;
   const c = View.canvas;
   const bw = Math.max(1, Math.round(w * View.pxRatio));
   const bh = Math.max(1, Math.round(h * View.pxRatio));
@@ -315,9 +322,11 @@ function fitCamera() {
   const availW = w * (compact ? 0.98 : 0.9);
   const availH = Math.max(160, h - topPad - bottomPad);
   const fit = Math.min(availW / (N * TW), availH / (N * TH));
-  View.zoom = clamp(fit, View.minZoom, 1.02);
+  View.zoom = clamp(fit, View.minZoom, 1.04);
   const targetY = (topPad + h - bottomPad) / 2;
-  const center = cellWorld(9, 9);
+  // مرکز دوربین روی مرکز شهرک آغازین (برای نقشه‌ی متوسط همان کاشی ۹،۹ قبلی)
+  const sc = typeof startCenter === 'function' ? startCenter() : { x: Math.floor(N / 2) - 1, y: Math.floor(N / 2) - 1 };
+  const center = cellWorld(sc.x, sc.y);
   View.camX = w / 2 - center.x * View.zoom;
   View.camY = targetY - center.y * View.zoom;
   clampCamera();

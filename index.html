@@ -23,6 +23,8 @@
     <symbol id="i-bolt" viewBox="0 0 24 24"><path d="M13.2 2.4 5 13.1h5.7l-.9 8.5 8.2-11.4h-5.7l.9-7.8z" fill="currentColor" stroke="none"/></symbol>
     <symbol id="i-drop" viewBox="0 0 24 24"><path d="M12 2.8s6.2 6.4 6.2 10.8a6.2 6.2 0 0 1-12.4 0C5.8 9.2 12 2.8 12 2.8z" fill="currentColor" stroke="none"/><path d="M9.2 13.8c.2 1.6.9 2.7 2.4 3.3" stroke="#fff" stroke-opacity=".7" stroke-width="1.5"/></symbol>
     <symbol id="i-road" viewBox="0 0 24 24"><path d="M6.8 21 9.2 3h5.6l2.4 18z"/><path d="M12 5.2v2.4M12 10.4v2.7M12 16v2.7"/></symbol>
+    <symbol id="i-avenue" viewBox="0 0 24 24"><path d="M3.4 21 6.4 3h11.2l3 18z"/><path d="M8.3 5.4v2.2M7.7 11v2.4M7 17.2V20M15.7 5.4v2.2M16.3 11v2.4M17 17.2V20"/><path d="M12 4v2.2M12 9.6v2.6M12 15.6V20" stroke-opacity=".55"/></symbol>
+    <symbol id="i-roundabout" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4.6"/><path d="M12 7.4V2.6M12 16.6v4.8M7.4 12H2.6M16.6 12h4.8"/><path d="m10.2 5.2 1.9 1.8 1.9-1.8M18.8 10.2 17 12.1l1.8 1.9M13.8 18.8 11.9 17l-1.9 1.8M5.2 13.8 7 11.9 5.2 10" stroke-width="1.5"/></symbol>
     <symbol id="i-house" viewBox="0 0 24 24"><path d="m2.8 11.2 9.2-8 9.2 8"/><path d="M5.4 9.6V20.5h13.2V9.6"/><path d="M9.5 20.5v-5.6h5v5.6"/></symbol>
     <symbol id="i-shop" viewBox="0 0 24 24"><path d="M4 9.2 5.7 4h12.6L20 9.2"/><path d="M4 9.2a2.7 2.7 0 0 0 5.35 0 2.7 2.7 0 0 0 5.3 0A2.7 2.7 0 0 0 20 9.2"/><path d="M5.5 12.2V20.5h13v-8.3"/><path d="M9 20.5v-4.4h3.6v4.4M15.3 13.5h.01"/></symbol>
     <symbol id="i-factory" viewBox="0 0 24 24"><path d="M2.8 21V9.8l5.9 3.4V9.8l5.9 3.4V4h5.6v17z"/><path d="M7.2 17.2h1.4M11.8 17.2h1.4M16.4 17.2h1.4M17.2 7.2h1.2"/></symbol>
@@ -86,7 +88,7 @@
         </div>
         <div class="brand-text">
           <h1>شهرساز</h1>
-          <p><span class="city-dot"></span> تپه‌سبز <span class="sep">•</span> <span class="brand-tag">شهر کوچک، رؤیاهای بزرگ</span></p>
+          <p><span class="city-dot"></span> تپه‌سبز <span class="sep">•</span> <span class="brand-tag" id="brandSize">شهر متوسط</span></p>
         </div>
       </div>
 
@@ -267,6 +269,7 @@
   <script src="js/draw-sky.js"></script>
   <script src="js/fx.js"></script>
   <script src="js/terrain.js"></script>
+  <script src="js/bake.js"></script>
   <script src="js/bld-house.js"></script>
   <script src="js/bld-shop.js"></script>
   <script src="js/bld-park.js"></script>

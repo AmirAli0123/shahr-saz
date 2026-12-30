@@ -122,15 +122,12 @@ function drawShop(ctx, b, cx, cy, opts = {}) {
 
   if (lit) {
     ctx.save();
-    ctx.shadowColor = 'rgba(255,192,86,.6)';
-    ctx.shadowBlur = 6;
     const rx = f * TW, ry = f * TH;
     drawShopPanes(ctx, cx, cy, lvl, f, h, true, accent, frame, s);
     drawShopSigns(ctx, [cx - rx, cy], [cx, cy + ry], [cx + rx, cy], lvl, accent, true);
     if (lvl === 3) {
       const blink = 0.55 + 0.45 * Math.sin(View.time * 3.1);
-      ctx.shadowColor = 'rgba(255,110,90,.85)';
-      ctx.shadowBlur = 7;
+      fillCircle(ctx, cx + 9, cy - h - 19, 4.2, `rgba(255,110,90,${0.2 + 0.14 * blink})`);
       fillCircle(ctx, cx + 9, cy - h - 19, 1.8, `rgba(255,120,96,${0.55 + 0.45 * blink})`);
     }
     ctx.restore();
