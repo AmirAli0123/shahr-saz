@@ -323,6 +323,38 @@ function drawScreenParticles(ctx) {
   }
 }
 
+/* آتش‌بازی: راکت در حال اوج‌گیری و جرقه‌های دنباله‌دار */
+function drawFireworks(ctx) {
+  if (!fireworks.length) return;
+  ctx.save();
+  ctx.lineCap = 'round';
+  for (let i = 0; i < fireworks.length; i++) {
+    const p = fireworks[i];
+    if (p.delay > 0) continue;
+    if (p.kind === 'rocket') {
+      ctx.globalAlpha = 0.92;
+      ctx.strokeStyle = p.color;
+      ctx.lineWidth = 2.1;
+      ctx.beginPath();
+      ctx.moveTo(p.x - p.vx * 0.04, p.y + 13);
+      ctx.lineTo(p.x, p.y);
+      ctx.stroke();
+      fillCircle(ctx, p.x, p.y, 2.3, '#fff8e0');
+    } else {
+      const k = clamp(p.life / p.max, 0, 1);
+      ctx.globalAlpha = clamp(k * 1.3 + 0.12, 0, 1);
+      ctx.strokeStyle = p.color;
+      ctx.lineWidth = p.size * (0.5 + 0.5 * k);
+      ctx.beginPath();
+      ctx.moveTo(p.x - p.vx * 0.075, p.y - p.vy * 0.075);
+      ctx.lineTo(p.x, p.y);
+      ctx.stroke();
+      if (k > 0.5) fillCircle(ctx, p.x, p.y, p.size * 0.7, '#fffbe8');
+    }
+  }
+  ctx.restore();
+}
+
 /* ---------- ترکیب نهایی صحنه ---------- */
 function drawScene() {
   if (!View.ctx || !state) return;
@@ -350,6 +382,7 @@ function drawScene() {
   WorldBake.drawRoads(ctx);
   if (typeof Traffic !== 'undefined') drawTrafficLamps(ctx, Traffic.poles, Traffic.clock, Perf.lite);
   drawCars(ctx);
+  drawRiverBoats(ctx);
   drawInfluence(ctx);
   drawSceneObjects(ctx, false);
   drawParticles(ctx);
@@ -381,5 +414,6 @@ function drawScene() {
   ctx.restore();
 
   drawScreenParticles(ctx);
+  drawFireworks(ctx);
   if (!Perf.lite) drawVignette(ctx, w, h);
 }

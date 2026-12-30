@@ -7,7 +7,8 @@ const Sky = {
   ready: false,
   stars: [],
   clouds: [],
-  birds: []
+  birds: [],
+  balloons: []
 };
 
 const SKY_PALETTES = {
@@ -38,7 +39,69 @@ function initSky() {
   for (let i = 0; i < 4; i++) {
     Sky.birds.push({ x: rng(), y: 0.12 + rng() * 0.2, speed: 0.012 + rng() * 0.01, phase: rng() * TAU, size: 0.8 + rng() * 0.5 });
   }
+  // بالن‌های هوای گرم که آرام بر فراز تپه‌سبز شناورند
+  const balloonDefs = [
+    [0.06, 0.34, 0.0105, 0.92, ['#ef8354', '#fff3dc', '#f6c453']],
+    [0.48, 0.2, 0.0072, 0.66, ['#2a9d8f', '#fff3dc', '#e9c46a']],
+    [0.8, 0.4, 0.012, 0.78, ['#d96a8a', '#fff3dc', '#7b6cd9']]
+  ];
+  Sky.balloons = balloonDefs.map(([x, y, speed, scale, cols]) => ({
+    x, y, speed, scale, cols, phase: rng() * TAU
+  }));
   Sky.ready = true;
+}
+
+/* بالن‌های هوای گرم (فقط در حالت گرافیک کامل و روز/غروب) */
+function drawBalloons(ctx, w, h, sky, time) {
+  if (sky.night > 0.72) return;
+  if (typeof Perf !== 'undefined' && Perf.lite) return;
+  const alpha = clamp(1 - sky.night * 0.75, 0.18, 1);
+  const span = w + 220;
+  const fit = clamp(w / 1100, 0.62, 1.25);
+  ctx.save();
+  ctx.globalAlpha = alpha;
+  for (let i = 0; i < Sky.balloons.length; i++) {
+    const b = Sky.balloons[i];
+    const s = b.scale * fit;
+    const bx = ((b.x * span + time * b.speed * span) % span) - 110;
+    const by = b.y * h + Math.sin(time * 0.34 + b.phase) * 7 * s;
+    // طناب‌های سبد
+    ctx.strokeStyle = 'rgba(86,66,48,.5)';
+    ctx.lineWidth = Math.max(0.8, 1.1 * s);
+    ctx.beginPath();
+    ctx.moveTo(bx - 5 * s, by + 9 * s); ctx.lineTo(bx - 4 * s, by + 16.5 * s);
+    ctx.moveTo(bx + 5 * s, by + 9 * s); ctx.lineTo(bx + 4 * s, by + 16.5 * s);
+    ctx.stroke();
+    // پاکت بالن
+    ctx.beginPath();
+    ctx.moveTo(bx, by - 27 * s);
+    ctx.bezierCurveTo(bx + 15 * s, by - 27 * s, bx + 21 * s, by - 13 * s, bx + 16 * s, by - 2 * s);
+    ctx.quadraticCurveTo(bx + 10 * s, by + 5 * s, bx + 5 * s, by + 9 * s);
+    ctx.lineTo(bx - 5 * s, by + 9 * s);
+    ctx.quadraticCurveTo(bx - 10 * s, by + 5 * s, bx - 16 * s, by - 2 * s);
+    ctx.bezierCurveTo(bx - 21 * s, by - 13 * s, bx - 15 * s, by - 27 * s, bx, by - 27 * s);
+    ctx.closePath();
+    ctx.fillStyle = b.cols[0]; ctx.fill();
+    ctx.save();
+    ctx.clip();
+    ctx.fillStyle = b.cols[2];
+    ctx.beginPath(); ctx.ellipse(bx - 12.5 * s, by - 8 * s, 4.6 * s, 19 * s, 0.12, 0, TAU); ctx.fill();
+    ctx.beginPath(); ctx.ellipse(bx + 12.5 * s, by - 8 * s, 4.6 * s, 19 * s, -0.12, 0, TAU); ctx.fill();
+    ctx.fillStyle = b.cols[1];
+    ctx.beginPath(); ctx.ellipse(bx, by - 8 * s, 5.2 * s, 21 * s, 0, 0, TAU); ctx.fill();
+    ctx.fillStyle = 'rgba(60,40,26,.16)';
+    ctx.fillRect(bx - 22 * s, by + 2 * s, 44 * s, 4 * s);
+    ctx.fillStyle = 'rgba(255,255,255,.32)';
+    ctx.beginPath(); ctx.ellipse(bx - 7 * s, by - 17 * s, 4.2 * s, 6.5 * s, -0.5, 0, TAU); ctx.fill();
+    ctx.restore();
+    // سبد
+    roundRectPath(ctx, bx - 5 * s, by + 16.5 * s, 10 * s, 7.2 * s, 2 * s);
+    ctx.fillStyle = '#8a5a36'; ctx.fill();
+    ctx.fillStyle = b.cols[2];
+    ctx.fillRect(bx - 5 * s, by + 17.4 * s, 10 * s, 1.8 * s);
+    ctx.strokeStyle = 'rgba(46,28,16,.5)'; ctx.lineWidth = 0.9 * s; ctx.stroke();
+  }
+  ctx.restore();
 }
 
 function currentSkyColors(sky) {
@@ -163,6 +226,9 @@ function drawSky(ctx, w, h, sky, time) {
     ctx.fill();
   }
   ctx.restore();
+
+  // بالن‌های هوای گرم
+  drawBalloons(ctx, w, h, sky, time);
 
   // پرنده‌ها
   if (!lite && sky.night < 0.7) {

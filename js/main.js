@@ -16,6 +16,8 @@ let lastRoadPopup = 0;
 let lastDemolishSound = 0;
 let lastInvalidToast = 0;
 let lastInvalidMsg = '';
+let ambientFwTimer = 9;
+let ambientFwNext = 18;
 const keysDown = new Set();
 const activePointers = new Map();
 const TOOL_BY_KEY = {};
@@ -156,6 +158,30 @@ function onInvalidEvent(payload) {
   if (reason.includes('سکه')) pulseStat('moneyStat');
 }
 
+/* ---------- جشن پایانی: آتش‌بازی پیاپی و پنجره‌ی قهرمانی ---------- */
+function startFinaleCelebration() {
+  FX.confetti(View.w, View.h);
+  FX.fireworks(View.w, View.h, 3);
+  Sound.play('firework');
+  for (let i = 0; i < 7; i++) {
+    setTimeout(() => {
+      if (!state) return;
+      FX.fireworks(View.w, View.h, i % 2 === 0 ? 2 : 3);
+      Sound.play('firework');
+    }, 650 + i * 720);
+  }
+  const tryOpen = attempt => {
+    if (!state) return;
+    if (UI.modalOpen) {
+      if (attempt < 12) setTimeout(() => tryOpen(attempt + 1), 900);
+      return;
+    }
+    Sound.play('mission');
+    openFinaleModal();
+  };
+  setTimeout(() => tryOpen(0), 1500);
+}
+
 function onMissionEvent(payload) {
   const { mission, reward } = payload;
   const c = screenToWorld(View.w / 2, View.h * 0.4);
@@ -166,6 +192,11 @@ function onMissionEvent(payload) {
   toast(`هدف «${mission.title}» کامل شد! ${faNum(reward)} سکه جایزه گرفتی.`, 'gold', 'trophy', 4200);
   bumpObjectives();
   uiAccumulator = 10;
+  if (payload.allDone && !state.finaleShown) {
+    state.finaleShown = true;
+    saveGame();
+    startFinaleCelebration();
+  }
 }
 
 function onDayEvent(d) {
@@ -714,6 +745,20 @@ function frame(ts) {
   }
 
   handleKeyPan(dt);
+
+  // آتش‌بازی تفریحی شبانه در شهرهای شاد (فقط گرافیک کامل)
+  if (!Perf.lite && state.stats && state.stats.happiness >= 78) {
+    ambientFwTimer += rawDt;
+    if (ambientFwTimer >= ambientFwNext) {
+      ambientFwTimer = 0;
+      ambientFwNext = 20 + Math.random() * 16;
+      if (View.sky && View.sky.night > 0.55 && !UI.modalOpen) {
+        FX.fireworks(View.w, View.h, 1);
+        Sound.play('firework');
+      }
+    }
+  }
+
   advanceFrame(Math.min(rawDt, 0.08));
   refreshHover();
   const drawStart = performance.now();

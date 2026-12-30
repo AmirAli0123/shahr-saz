@@ -18,6 +18,7 @@ const START_HOUR = 9;
 const SAVE_KEY = 'shahr_saz_tapehsabz_v1';
 const START_MONEY = 1450;
 const REFUND_RATE = 0.35;
+const GAME_VERSION = '1.0';
 
 const TOOL_ORDER = ['hand', 'road', 'avenue', 'roundabout', 'house', 'shop', 'factory', 'park', 'school', 'power', 'water', 'bulldoze'];
 const ROAD_TYPES = ['road', 'avenue', 'roundabout'];
@@ -59,17 +60,17 @@ const DEFS = {
   },
   shop: {
     name: 'فروشگاه', icon: 'shop', cost: 110, keys: ['Digit2'], requiresRoad: true, maxLevel: 3, short: 'فروشگاه',
-    hint: 'کنار جاده بساز؛ هم شغل می‌سازد هم درآمد.',
-    desc: 'فروشگاه‌ها هم درآمد و هم شغل می‌سازند. برای رونق به نیروی کار کافی نیاز دارند.',
+    hint: 'کنار جاده بساز؛ هم شغل می‌سازد هم سود خوبی دارد.',
+    desc: 'فروشگاه‌ها هم شغل می‌سازند و هم سود پررنگی دارند: از ۲۰ سکه در سطح یک تا ۵۲ سکه در روز در مرکز تجاری. برای رونق به نیروی کار کافی نیاز دارند.',
     levelNames: ['بقالی محله', 'فروشگاه مرکزی', 'مرکز تجاری'],
-    jobs: [10, 17, 26], income: [10, 17, 26], power: [2, 3.5, 5], water: [1, 2, 3], upkeep: [1.2, 2, 3]
+    jobs: [10, 17, 26], income: [20, 34, 52], power: [2, 3.5, 5], water: [1, 2, 3], upkeep: [1.2, 2, 3]
   },
   factory: {
     name: 'کارگاه', icon: 'factory', cost: 150, keys: ['Digit3'], requiresRoad: true, maxLevel: 3, short: 'کارگاه',
-    hint: 'دور از خانه‌ها بساز؛ آلودگی ایجاد می‌کند.',
-    desc: 'کارگاه‌ها شغل و درآمد بیشتری می‌آورند، اما برای خانه‌های اطراف آلودگی می‌سازند.',
+    hint: 'دور از خانه‌ها بساز؛ سودش زیاد است اما آلودگی ایجاد می‌کند.',
+    desc: 'کارگاه‌ها پرسودترین کسب‌وکار شهرند: از ۲۶ سکه در سطح یک تا ۷۲ سکه در روز در مجموعه صنعتی؛ اما برای خانه‌های اطراف آلودگی می‌سازند، پس دورشان بساز.',
     levelNames: ['کارگاه کوچک', 'کارخانه', 'مجموعه صنعتی'],
-    jobs: [12, 20, 32], income: [12, 21, 34], power: [3.5, 5.5, 8], water: [2.5, 4, 6], upkeep: [1.8, 2.8, 4]
+    jobs: [12, 20, 32], income: [26, 44, 72], power: [3.5, 5.5, 8], water: [2.5, 4, 6], upkeep: [1.8, 2.8, 4]
   },
   park: {
     name: 'پارک', icon: 'park', cost: 45, keys: ['Digit4'], requiresRoad: false, maxLevel: 1, short: 'پارک',
@@ -111,28 +112,70 @@ const MISSION_DEFS = [
     value: s => s.pop
   },
   {
-    id: 'school', title: 'مدرسه‌ای برای بچه‌ها',
-    desc: 'یک مدرسه در شهر بساز تا آموزش رونق بگیرد و خانواده‌ها بیشتری به تپه‌سبز بیایند.',
-    reward: 130, target: 1, icon: 'school', unit: 'مدرسه',
+    id: 'school', title: 'مدرسه‌ای برای بچه‌ها', kicker: 'آموزش',
+    desc: 'یک مدرسه در شهر بساز تا آموزش رونق بگیرد و خانواده‌های بیشتری به تپه‌سبز بیایند.',
+    reward: 150, target: 1, icon: 'school', unit: 'مدرسه',
     value: s => s.counts.school || 0
   },
   {
-    id: 'pop80', title: 'شهرک پررونق',
+    id: 'shops3', title: 'رونق بازار', kicker: 'کسب‌وکار',
+    desc: 'سه فروشگاه کنار جاده بساز تا شهر هم شغل داشته باشد و هم درآمد روزانه‌اش بالا برود.',
+    reward: 200, target: 3, icon: 'shop', unit: 'فروشگاه',
+    value: s => s.counts.shop || 0
+  },
+  {
+    id: 'pop80', title: 'شهرک پررونق', kicker: 'رشد',
     desc: 'جمعیت را به ۸۰ نفر برسان. حالا وقت آن است که فروشگاه و خانه‌های بیشتری بسازی.',
-    reward: 260, target: 80, icon: 'house', unit: 'نفر',
+    reward: 280, target: 80, icon: 'house', unit: 'نفر',
     value: s => s.pop
   },
   {
-    id: 'happy80', title: 'شهر لبخند',
-    desc: 'شادکامی شهروندان را به ۸۰٪ برسان: پارک و مدرسه بساز و آلودگی را از خانه‌ها دور کن.',
-    reward: 180, target: 80, icon: 'smile', unit: 'درصد',
+    id: 'park3', title: 'نفس تازه', kicker: 'شهر سبز',
+    desc: 'سه پارک بین خانه‌ها بساز تا هوای محله تازه شود و شادکامی بالا برود.',
+    reward: 200, target: 3, icon: 'park', unit: 'پارک',
+    value: s => s.counts.park || 0
+  },
+  {
+    id: 'happy75', title: 'شهر لبخند', kicker: 'شادکامی',
+    desc: 'شادکامی شهروندان را به ۷۵٪ برسان: پارک و مدرسه بساز و آلودگی را از خانه‌ها دور کن.',
+    reward: 240, target: 75, icon: 'smile', unit: 'درصد',
     value: s => Math.round(s.happiness)
   },
   {
-    id: 'pop150', title: 'رؤیای بزرگ',
+    id: 'boulevard6', title: 'خیابان‌های شیک', kicker: 'عمران',
+    desc: 'شش کاشی بلوار بکش تا خیابان اصلی تپه‌سبز شکل بگیرد؛ بلوار را با کلید B یا دکمه‌ی «بلوار» بساز.',
+    reward: 260, target: 6, icon: 'avenue', unit: 'بلوار',
+    value: s => s.counts.avenue || 0
+  },
+  {
+    id: 'factories3', title: 'کارگاه‌های پرکار', kicker: 'صنعت',
+    desc: 'سه کارگاه دور از خانه‌ها بساز؛ کارگاه‌ها پرسودترین کسب‌وکار شهرند اما آلودگی هم می‌سازند.',
+    reward: 320, target: 3, icon: 'factory', unit: 'کارگاه',
+    value: s => s.counts.factory || 0
+  },
+  {
+    id: 'roundabout1', title: 'گره‌گشا', kicker: 'ترافیک',
+    desc: 'یک میدان (کلید C) در شهر بساز و جاده‌ها را از چند طرف به آن وصل کن تا ترافیک روان شود.',
+    reward: 280, target: 1, icon: 'roundabout', unit: 'میدان',
+    value: s => s.counts.roundabout || 0
+  },
+  {
+    id: 'pop150', title: 'رؤیای بزرگ', kicker: 'کلان‌شهر',
     desc: 'جمعیت را به ۱۵۰ نفر برسان و تپه‌سبز را به یک شهر کوچک و دوست‌داشتنی تبدیل کن.',
-    reward: 500, target: 150, icon: 'trophy', unit: 'نفر',
+    reward: 600, target: 150, icon: 'trophy', unit: 'نفر',
     value: s => s.pop
+  },
+  {
+    id: 'jobs80', title: 'شهرِ کار', kicker: 'اشتغال',
+    desc: 'در فروشگاه‌ها و کارگاه‌ها جمعاً ۸۰ شغل بساز تا همه‌ی شهروندان سر کار بروند و درآمدت چند برابر شود.',
+    reward: 420, target: 80, icon: 'briefcase', unit: 'شغل',
+    value: s => s.jobs
+  },
+  {
+    id: 'happy90', title: 'قله‌ی شادکامی', kicker: 'شهر آرمانی',
+    desc: 'شادکامی شهر را به ۹۰٪ برسان: پارک‌های بیشتر، مدرسه‌ی کافی و فاصله‌ی کارگاه‌ها از خانه‌ها.',
+    reward: 550, target: 90, icon: 'spark', unit: 'درصد',
+    value: s => Math.round(s.happiness)
   }
 ];
 

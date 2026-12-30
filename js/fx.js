@@ -6,6 +6,8 @@
 const particles = [];
 const popups = [];
 const screenParticles = [];
+const fireworks = [];
+const FW_COLORS = ['#ffd66b', '#ff8f6b', '#7fe0d0', '#f7a8c4', '#b9a2ff', '#fff3c2', '#8fe58f'];
 const smokeTimers = new Map();
 let fxRng = mulberry32(90210);
 const fxRand = () => fxRng();
@@ -27,6 +29,7 @@ const FX = {
     particles.length = 0;
     popups.length = 0;
     screenParticles.length = 0;
+    fireworks.length = 0;
     smokeTimers.clear();
   },
 
@@ -145,8 +148,63 @@ const FX = {
     if (screenParticles.length > 220) screenParticles.splice(0, screenParticles.length - 220);
   },
 
+  /* آتش‌بازی جشنی: راکت‌ها بالا می‌روند و به فوران‌های رنگی تبدیل می‌شوند */
+  fireworks(w, h, count = 2) {
+    const lite = typeof Perf !== 'undefined' && Perf.lite;
+    const n = lite ? Math.min(count, 2) : count;
+    const colors = FW_COLORS;
+    for (let i = 0; i < n; i++) {
+      fireworks.push({
+        kind: 'rocket', delay: i * 0.42 + fxRange(0, 0.12),
+        x: w * (0.16 + fxRand() * 0.68), y: h * 0.96 + 8,
+        vx: fxRange(-14, 14), vy: -h * fxRange(0.82, 1.08),
+        explodeY: h * (0.14 + fxRand() * 0.26), h,
+        color: colors[Math.floor(fxRand() * colors.length)],
+        life: 4, max: 4, size: 2
+      });
+    }
+  },
+
   update(dt) {
     if (dt > 0.1) dt = 0.1;
+    const fwLite = typeof Perf !== 'undefined' && Perf.lite;
+    for (let i = fireworks.length - 1; i >= 0; i--) {
+      const p = fireworks[i];
+      if (p.delay > 0) { p.delay -= dt; continue; }
+      if (p.kind === 'rocket') {
+        p.x += p.vx * dt;
+        p.y += p.vy * dt;
+        if (p.y > p.explodeY) continue;
+        fireworks.splice(i, 1);
+        const sparks = fwLite ? 14 : 34;
+        const inner = fwLite ? 7 : 18;
+        const hh = p.h || View.h;
+        const alt = FW_COLORS[(FW_COLORS.indexOf(p.color) + 2 + Math.floor(fxRand() * 2)) % FW_COLORS.length];
+        for (let k = 0; k < sparks + inner; k++) {
+          const outerRing = k < sparks;
+          const cnt = outerRing ? sparks : inner;
+          const idx = outerRing ? k : k - sparks;
+          const a = (idx / cnt) * TAU + fxRange(-0.16, 0.16);
+          const sp = (outerRing ? fxRange(hh * 0.2, hh * 0.4) : fxRange(hh * 0.08, hh * 0.18)) * (idx % 2 ? 0.86 : 1);
+          const life = outerRing ? fxRange(1.1, 1.8) : fxRange(0.8, 1.25);
+          fireworks.push({
+            kind: 'spark', delay: 0, x: p.x, y: p.y,
+            vx: Math.cos(a) * sp, vy: Math.sin(a) * sp,
+            g: hh * 0.17, drag: outerRing ? 1.05 : 1.3,
+            life, max: outerRing ? 1.8 : 1.25,
+            color: outerRing ? (idx % 5 === 0 ? '#fff6d8' : p.color) : (idx % 3 === 0 ? '#fff3c8' : alt),
+            size: fwLite ? 1.6 : fxRange(2.0, 3.0)
+          });
+        }
+        if (fireworks.length > 320) fireworks.splice(0, fireworks.length - 320);
+        continue;
+      }
+      p.life -= dt;
+      if (p.life <= 0) { fireworks.splice(i, 1); continue; }
+      const f = Math.max(0, 1 - p.drag * dt);
+      p.vx *= f; p.vy = p.vy * f + p.g * dt;
+      p.x += p.vx * dt; p.y += p.vy * dt;
+    }
     for (let i = particles.length - 1; i >= 0; i--) {
       const p = particles[i];
       p.life -= dt;

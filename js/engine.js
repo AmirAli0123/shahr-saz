@@ -140,6 +140,7 @@ function newGame(seedOverride, sizeId) {
     grid: generateTerrain(seed),
     nextId: 1,
     missions: { done: {} },
+    finaleShown: false,
     lastNet: 0,
     stats: null
   };
@@ -186,6 +187,7 @@ function saveGame() {
       grid: state.grid,
       nextId: state.nextId,
       missions: state.missions,
+      finaleShown: !!state.finaleShown,
       selected: null
     };
     localStorage.setItem(SAVE_KEY, JSON.stringify(snapshot));
@@ -240,6 +242,7 @@ function loadGame() {
       grid: data.grid,
       nextId: Math.max(1, data.nextId | 0 || 1),
       missions: { done: (data.missions && data.missions.done) || {} },
+      finaleShown: !!data.finaleShown,
       lastNet: 0,
       stats: null
     };
@@ -408,7 +411,8 @@ function computeStats() {
   if (houseCount === 0) happiness -= 8;
   happiness = clamp(Math.round(happiness), 0, 100);
 
-  const taxRate = 1.8 + 1.4 * (happiness / 100);
+  // مالیات مسکونی با شادکامی بیشتر می‌شود؛ درآمد فروشگاه‌ها و کارگاه‌ها هم سخاوتمندانه‌تر است
+  const taxRate = 2.4 + 1.8 * (happiness / 100);
   const resIncomeExact = state.pop * taxRate;
   const shopIncomeExact = shopPotential * utility * jobFill;
   const factoryIncomeExact = factoryPotential * utility * jobFill;
@@ -624,7 +628,7 @@ function checkMissions() {
     state.missions.done[mission.id] = true;
     state.money += mission.reward;
     completed.push(mission);
-    emitEngine('mission', { mission, reward: mission.reward });
+    emitEngine('mission', { mission, reward: mission.reward, allDone: currentMissionIndex() === -1 });
   }
   return completed;
 }

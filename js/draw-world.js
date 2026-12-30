@@ -87,10 +87,11 @@ function emitAmbientFx(dt) {
    - در میدان به‌صورت قوسی دور میدان می‌زند و از خروجی دلخواه بیرون می‌آید
    ============================================================ */
 const CAR_COLORS = [
-  '#e4694f', '#f4ead6', '#2f958a', '#efb648', '#5a8db5', '#d77e9a',
-  '#8c6bb1', '#3d9a5b', '#e9e2d2', '#c9553f', '#3f7fa6', '#f08f5c'
+  '#e35d45', '#f5ecdc', '#2a958a', '#f0b443', '#4f86b8', '#e07f9d',
+  '#8c6cc0', '#3a9a5f', '#dfe4e6', '#c2473c', '#2f6f9e', '#f2914e',
+  '#6b7785', '#f2d16b', '#3fa7b5'
 ];
-const CAR_KINDS = ['sedan', 'sedan', 'hatch', 'taxi', 'van', 'sedan', 'hatch'];
+const CAR_KINDS = ['sedan', 'sedan', 'sedan', 'hatch', 'hatch', 'taxi', 'van', 'suv', 'pickup'];
 const RB_R = 0.325;      // شعاع خط گردش میدان (بر حسب کاشی؛ با RB_OUTER/RB_ISLAND در terrain.js هم‌خوان است)
 const LANE_OFF = 4.0;    // فاصله‌ی خط عبور از محور (پیکسل جهان؛ رانندگی راست‌رو)
 
@@ -347,90 +348,196 @@ const Traffic = {
 };
 
 /* ---------- رسم خودروها ---------- */
-function drawCarBody(ctx, car, night, lite) {
+const CAR_DIMS = {
+  sedan: { len: 13.8, wid: 6.1 },
+  hatch: { len: 11.8, wid: 6.1 },
+  taxi: { len: 13.8, wid: 6.1 },
+  van: { len: 16.2, wid: 6.8 },
+  suv: { len: 14.6, wid: 7.0 },
+  pickup: { len: 14.8, wid: 6.6 }
+};
+
+/* بدنه‌ی خودرو با دماغه‌ی کشیده و گوشه‌های نرم */
+function carBodyPath(ctx, hl, hw, boxy) {
+  const r = hw * 0.68;
+  const nose = boxy ? 0.94 : 0.82;
+  ctx.beginPath();
+  ctx.moveTo(-hl + r, -hw);
+  ctx.lineTo(hl * 0.34, -hw);
+  ctx.quadraticCurveTo(hl * nose, -hw, hl, -hw * 0.52);
+  ctx.quadraticCurveTo(hl * 1.04, 0, hl, hw * 0.52);
+  ctx.quadraticCurveTo(hl * nose, hw, hl * 0.34, hw);
+  ctx.lineTo(-hl + r, hw);
+  ctx.quadraticCurveTo(-hl, hw, -hl, hw - r);
+  ctx.lineTo(-hl, -hw + r);
+  ctx.quadraticCurveTo(-hl, -hw, -hl + r, -hw);
+  ctx.closePath();
+}
+
+/* کابین: شیشه‌های تیره دور تا دور + سقف هم‌رنگ بدنه + برق شیشه‌ی جلو */
+function carPaintCabin(ctx, gx0, gx1, gy0, gy1, rx0, rx1, ry, roofFill, lite) {
+  roundRectPath(ctx, gx0, gy0, gx1 - gx0, gy1 - gy0, 1.35);
+  ctx.fillStyle = '#213649'; ctx.fill();
+  if (!lite) {
+    // نوار نور روی شیشه‌ی جلو
+    roundRectPath(ctx, gx1 - 1.45, gy0 + 0.45, 0.62, (gy1 - gy0) - 0.9, 0.3);
+    ctx.fillStyle = 'rgba(190,226,246,.6)'; ctx.fill();
+  }
+  const roofW = Math.max(0.9, rx1 - rx0);
+  roundRectPath(ctx, rx0, gy0 + ry, roofW, Math.max(0.5, (gy1 - gy0) - ry * 2), 0.95);
+  ctx.fillStyle = roofFill; ctx.fill();
+  if (!lite && roofW > 1.6) {
+    roundRectPath(ctx, rx0 + 0.5, gy0 + ry + 0.42, roofW - 1.0, 0.62, 0.3);
+    ctx.fillStyle = 'rgba(255,255,255,.32)'; ctx.fill();
+  }
+}
+
+function drawCarBody(ctx, car, night, lite, braking) {
   const kind = car.kind;
-  const len = kind === 'van' ? 15.2 : (kind === 'hatch' ? 11.2 : 13.2);
-  const wid = kind === 'van' ? 6.4 : 6.0;
+  const dim = CAR_DIMS[kind] || CAR_DIMS.sedan;
+  const len = dim.len, wid = dim.wid;
   const hl = len / 2, hw = wid / 2;
   const col = car.color;
-  const dark = shade(col, -0.24), light = shade(col, 0.22);
+  const dark = shade(col, -0.28), light = shade(col, 0.26);
+  const boxy = kind === 'van' || kind === 'suv' || kind === 'pickup';
 
-  // سایه
-  fillEllipse(ctx, 1.8, 2.6, hl * 0.98, wid * 0.56, 'rgba(10,24,20,.26)');
+  // سایه‌ی نرم زیر خودرو
+  fillEllipse(ctx, 1.5, 2.3, hl * 1.0, wid * 0.58, 'rgba(8,22,18,.27)');
+
   // چرخ‌ها
   if (lite) {
-    roundRectPath(ctx, -hl * 0.62, -hw - 0.5, 2.4, wid + 1.2, 1);
-    ctx.fillStyle = '#1d2326'; ctx.fill();
-    roundRectPath(ctx, hl * 0.34, -hw - 0.5, 2.4, wid + 1.2, 1);
+    roundRectPath(ctx, -hl * 0.68, -hw - 0.55, 2.7, wid + 1.1, 1.1);
+    ctx.fillStyle = '#1c2226'; ctx.fill();
+    roundRectPath(ctx, hl * 0.42, -hw - 0.55, 2.7, wid + 1.1, 1.1);
     ctx.fill();
   } else {
     for (const sx of [-1, 1]) for (const sy of [-1, 1]) {
-      roundRectPath(ctx, sx * hl * 0.56 - 1.2, sy * hw - (sy > 0 ? 0.4 : 0.8), 2.4, 1.4, 0.6);
-      ctx.fillStyle = sy < 0 ? '#2a3033' : '#1b2023'; ctx.fill();
+      const wy = sy < 0 ? -hw - 0.62 : hw - 0.78;
+      roundRectPath(ctx, sx * hl * 0.58 - 1.45, wy, 2.9, 1.4, 0.65);
+      ctx.fillStyle = sy < 0 ? '#2a3236' : '#171c20'; ctx.fill();
+      fillEllipse(ctx, sx * hl * 0.58, wy + 0.7, 0.5, 0.36, 'rgba(190,200,205,.72)');
     }
-  }
-  // بدنه‌ی اصلی
-  roundRectPath(ctx, -hl, -hw, len, wid, hw * 0.46);
-  ctx.fillStyle = col; ctx.fill();
-  if (!lite) {
-    ctx.strokeStyle = 'rgba(20,32,28,.4)'; ctx.lineWidth = 0.55; ctx.stroke();
-  }
-  // نوار روشن بالای بدنه
-  roundRectPath(ctx, -hl + 1.1, -hw + 0.7, len - 2.2, wid * 0.34, wid * 0.16);
-  ctx.fillStyle = 'rgba(255,255,255,.3)'; ctx.fill();
-  // سایه‌ی پایین بدنه
-  if (!lite) {
-    roundRectPath(ctx, -hl + 1.4, hw * 0.34, len - 2.8, hw * 0.5, 1);
-    ctx.fillStyle = 'rgba(8,22,18,.2)'; ctx.fill();
   }
 
+  // بدنه‌ی اصلی
+  carBodyPath(ctx, hl, hw, boxy);
+  ctx.fillStyle = col; ctx.fill();
+  if (!lite) {
+    ctx.strokeStyle = 'rgba(14,26,24,.5)'; ctx.lineWidth = 0.6; ctx.lineJoin = 'round'; ctx.stroke();
+    // سایه‌ی پایین بدنه (حجم)
+    roundRectPath(ctx, -hl + 1.7, hw * 0.34, len - 3.6, hw * 0.46, 0.9);
+    ctx.fillStyle = 'rgba(6,18,16,.2)'; ctx.fill();
+  }
+  // نوار روشن بالای بدنه (کاپوت و صندوق عقب)
+  roundRectPath(ctx, -hl + 1.4, -hw + 0.55, len - 2.9, wid * 0.26, wid * 0.13);
+  ctx.fillStyle = 'rgba(255,255,255,.28)'; ctx.fill();
+
+  let mirrorX = hl * 0.2;
   if (kind === 'van') {
-    // کابین جلو و اتاق بار
-    roundRectPath(ctx, -hl + 1.4, -hw + 0.8, len * 0.32, wid - 1.6, 1.4);
-    ctx.fillStyle = '#2b4457'; ctx.fill();
-    roundRectPath(ctx, -hl * 0.12, -hw + 0.9, len * 0.5, wid - 1.8, 1.1);
+    // شیشه‌ی جلو و سقف بلند باربری
+    roundRectPath(ctx, hl * 0.16, -hw + 0.95, hl * 0.2, wid - 1.9, 1.0);
+    ctx.fillStyle = '#213649'; ctx.fill();
+    const rx0 = -hl + 1.5, rx1 = hl * 0.11, ry0 = -hw + 1.15, rh = wid - 2.3;
+    roundRectPath(ctx, rx0, ry0, rx1 - rx0, rh, 1.1);
     ctx.fillStyle = light; ctx.fill();
-  } else {
-    // کابین و شیشه‌ها
-    const cabL = len * (kind === 'hatch' ? 0.42 : 0.38);
-    const cabX = -len * 0.16;
-    roundRectPath(ctx, cabX, -hw + 0.95, cabL, wid - 1.9, 1.5);
-    ctx.fillStyle = '#294153'; ctx.fill();
-    // برق شیشه‌ی جلو
     if (!lite) {
-      roundRectPath(ctx, cabX + cabL - 2.2, -hw + 1.2, 1.4, wid - 2.4, 0.6);
-      ctx.fillStyle = 'rgba(190,226,242,.55)'; ctx.fill();
+      roundRectPath(ctx, hl * 0.2, -hw + 1.3, 0.55, wid - 2.6, 0.28);
+      ctx.fillStyle = 'rgba(190,226,246,.55)'; ctx.fill();
+      // خطوط سقف و درز درهای عقب
+      ctx.strokeStyle = 'rgba(10,22,20,.15)'; ctx.lineWidth = 0.5;
+      ctx.beginPath();
+      ctx.moveTo(rx0 + 1.0, -hw + 1.95); ctx.lineTo(rx1 - 0.8, -hw + 1.95);
+      ctx.moveTo(rx0 + 1.0, hw - 1.95); ctx.lineTo(rx1 - 0.8, hw - 1.95);
+      ctx.moveTo(-hl + 1.75, -hw + 1.5); ctx.lineTo(-hl + 1.75, hw - 1.5);
+      ctx.stroke();
     }
-    // سقف
-    roundRectPath(ctx, cabX + 0.7, -hw + 1.55, cabL - 2.3, wid - 3.1, 1.0);
-    ctx.fillStyle = kind === 'taxi' ? '#f7d35b' : light; ctx.fill();
+    mirrorX = hl * 0.34;
+  } else if (kind === 'pickup') {
+    // اتاق بار باز در عقب
+    roundRectPath(ctx, -hl + 1.1, -hw + 0.85, hl * 0.62, wid - 1.7, 0.9);
+    ctx.fillStyle = 'rgba(8,18,16,.42)'; ctx.fill();
+    if (!lite) {
+      ctx.strokeStyle = 'rgba(0,0,0,.28)'; ctx.lineWidth = 0.45;
+      ctx.beginPath();
+      ctx.moveTo(-hl + 2.6, -hw + 1.15); ctx.lineTo(-hl + 2.6, hw - 1.15);
+      ctx.moveTo(-hl + 3.9, -hw + 1.15); ctx.lineTo(-hl + 3.9, hw - 1.15);
+      ctx.stroke();
+    }
+    const gx0 = -hl + 1.1 + hl * 0.62 + 0.35, gx1 = hl * 0.48, gy0 = -hw + 0.95, gy1 = hw - 0.95;
+    carPaintCabin(ctx, gx0, gx1, gy0, gy1, gx0 + 0.9, gx1 - 1.5, 0.72, light, lite);
+    mirrorX = gx1 - 0.55;
+  } else {
+    // سدان، تاکسی، هاچبک و شاسی‌بلند
+    let gx0, gx1, gy0, gy1, rx0, rx1, ry = 0.72;
+    if (kind === 'hatch') {
+      gx0 = -hl * 0.76; gx1 = hl * 0.27; gy0 = -hw + 0.92; gy1 = hw - 0.92; rx0 = gx0 + 1.3; rx1 = gx1 - 1.95; ry = 0.7;
+    } else if (kind === 'suv') {
+      gx0 = -hl * 0.64; gx1 = hl * 0.3; gy0 = -hw + 1.0; gy1 = hw - 1.0; rx0 = gx0 + 1.4; rx1 = gx1 - 1.95; ry = 0.78;
+    } else {
+      gx0 = -hl * 0.46; gx1 = hl * 0.38; gy0 = -hw + 0.92; gy1 = hw - 0.92; rx0 = gx0 + 1.15; rx1 = gx1 - 1.75; ry = 0.72;
+    }
+    carPaintCabin(ctx, gx0, gx1, gy0, gy1, rx0, rx1, ry, light, lite);
+    if (!lite && kind === 'suv') {
+      // ریل‌های سقف
+      strokeLine(ctx, rx0 + 0.6, -hw + 1.62, rx1 - 0.6, -hw + 1.62, '#2d3639', 0.55);
+      strokeLine(ctx, rx0 + 0.6, hw - 1.62, rx1 - 0.6, hw - 1.62, '#2d3639', 0.55);
+    }
     if (kind === 'taxi') {
-      roundRectPath(ctx, -1.4, -hw + 2.0, 2.8, wid - 4.0, 0.8);
-      ctx.fillStyle = '#2e3b3f'; ctx.fill();
+      // تابلوی تاکسی روی سقف
+      const cx = (rx0 + rx1) / 2;
+      roundRectPath(ctx, cx - 1.1, -0.95, 2.2, 1.9, 0.65);
+      ctx.fillStyle = '#243237'; ctx.fill();
+      if (!lite) {
+        roundRectPath(ctx, cx - 0.75, -0.55, 1.5, 1.1, 0.38);
+        ctx.fillStyle = '#ffe27a'; ctx.fill();
+      }
     }
+    mirrorX = gx1 - 0.55;
+  }
+
+  // آینه‌های بغل (فقط حالت کامل)
+  if (!lite) {
+    fillEllipse(ctx, mirrorX, -hw - 0.3, 0.85, 0.52, dark);
+    fillEllipse(ctx, mirrorX, hw + 0.3, 0.85, 0.52, dark);
   }
 
   // چراغ‌های جلو و عقب
-  const hx = hl - 0.9, tx = -hl + 0.85, ly = hw * 0.56;
-  fillEllipse(ctx, hx, -ly, 0.95, 0.8, night > 0.25 ? '#fff4cc' : '#ffe8ae');
-  fillEllipse(ctx, hx, ly, 0.95, 0.8, night > 0.25 ? '#fff4cc' : '#ffe8ae');
-  fillEllipse(ctx, tx, -ly, 0.85, 0.72, '#d24a3b');
-  fillEllipse(ctx, tx, ly, 0.85, 0.72, '#d24a3b');
+  const hx = hl * 0.85, tx = -hl + 0.48, ly = hw * 0.5;
+  if (lite) {
+    fillEllipse(ctx, hx, -ly, 1.1, 0.85, '#fff2c2');
+    fillEllipse(ctx, hx, ly, 1.1, 0.85, '#fff2c2');
+    fillEllipse(ctx, tx + 0.25, -ly, 1.0, 0.8, braking ? '#ff5a44' : '#d84b3b');
+    fillEllipse(ctx, tx + 0.25, ly, 1.0, 0.8, braking ? '#ff5a44' : '#d84b3b');
+  } else {
+    // قاب تیره و عدسی چراغ جلو
+    fillEllipse(ctx, hx, -ly, 1.25, 0.95, '#283134');
+    fillEllipse(ctx, hx, ly, 1.25, 0.95, '#283134');
+    fillEllipse(ctx, hx + 0.15, -ly, 0.92, 0.72, night > 0.25 ? '#fff6d6' : '#ffeab6');
+    fillEllipse(ctx, hx + 0.15, ly, 0.92, 0.72, night > 0.25 ? '#fff6d6' : '#ffeab6');
+    // چراغ‌های عقب
+    roundRectPath(ctx, tx - 0.15, -ly - 0.7, 1.05, 1.4, 0.5);
+    ctx.fillStyle = braking ? '#ff6047' : '#cf4334'; ctx.fill();
+    roundRectPath(ctx, tx - 0.15, ly - 0.7, 1.05, 1.4, 0.5);
+    ctx.fill();
+  }
+
+  // نور چراغ‌ها در شب و هاله‌ی چراغ ترمز
   if (night > 0.25) {
     if (lite) {
-      fillCircle(ctx, hx + 0.2, -ly, 1.5, 'rgba(255,228,160,.5)');
-      fillCircle(ctx, hx + 0.2, ly, 1.5, 'rgba(255,228,160,.5)');
+      fillCircle(ctx, hx + 0.4, -ly, 1.5, 'rgba(255,228,160,.5)');
+      fillCircle(ctx, hx + 0.4, ly, 1.5, 'rgba(255,228,160,.5)');
     } else {
-      // نور چراغ جلو روی زمین (بیضی‌های محو، بدون shadowBlur)
-      fillEllipse(ctx, hl + 5.2, -ly * 0.95, 6.0, 1.45, 'rgba(255,226,150,.17)');
-      fillEllipse(ctx, hl + 5.2, ly * 0.95, 6.0, 1.45, 'rgba(255,226,150,.17)');
-      fillEllipse(ctx, hl + 2.0, -ly, 2.2, 1.5, 'rgba(255,238,180,.32)');
-      fillEllipse(ctx, hl + 2.0, ly, 2.2, 1.5, 'rgba(255,238,180,.32)');
-      fillCircle(ctx, hx, -ly, 1.15, '#fff8dc');
-      fillCircle(ctx, hx, ly, 1.15, '#fff8dc');
-      fillCircle(ctx, tx, -ly, 1.0, '#ff7660');
-      fillCircle(ctx, tx, ly, 1.0, '#ff7660');
+      fillEllipse(ctx, hl + 5.4, -ly * 0.95, 6.4, 1.5, 'rgba(255,226,150,.16)');
+      fillEllipse(ctx, hl + 5.4, ly * 0.95, 6.4, 1.5, 'rgba(255,226,150,.16)');
+      fillEllipse(ctx, hl + 2.2, -ly, 2.3, 1.55, 'rgba(255,238,180,.34)');
+      fillEllipse(ctx, hl + 2.2, ly, 2.3, 1.55, 'rgba(255,238,180,.34)');
+      fillCircle(ctx, hx + 0.35, -ly, 1.05, '#fffbe6');
+      fillCircle(ctx, hx + 0.35, ly, 1.05, '#fffbe6');
     }
+  }
+  if (braking && !lite) {
+    fillCircle(ctx, tx - 0.55, -ly, 2.1, 'rgba(255,84,56,.3)');
+    fillCircle(ctx, tx - 0.55, ly, 2.1, 'rgba(255,84,56,.3)');
   }
 }
 
@@ -455,7 +562,7 @@ function drawCars(ctx) {
     if (pose.alpha < 1) ctx.globalAlpha = pose.alpha;
     ctx.translate(wx, wy);
     ctx.rotate(pose.ang);
-    drawCarBody(ctx, car, night, simple);
+    drawCarBody(ctx, car, night, simple, car.wait > 0.12);
     ctx.restore();
   }
 }
@@ -554,4 +661,102 @@ function drawInfluence(ctx) {
   ctx.strokeStyle = good ? 'rgba(244,255,238,.72)' : 'rgba(255,225,210,.66)';
   ctx.stroke();
   ctx.restore();
+}
+
+/* ---------- قایق‌های رودخانه ---------- */
+/* مسیر میان‌خط رودخانه برای هر ردیف نقشه؛ فقط یک‌بار برای هر نقشه حساب می‌شود */
+const _boatPath = { key: '', rows: [] };
+function riverBoatRows() {
+  const key = N + '|' + state.seed;
+  if (_boatPath.key === key) return _boatPath.rows;
+  const rows = [];
+  const xMin = Math.floor(N * 0.55);
+  for (let y = 0; y < N; y++) {
+    let sum = 0, cnt = 0;
+    for (let x = xMin; x < N; x++) {
+      if (state.grid[idx(x, y)].water) { sum += x; cnt++; }
+    }
+    if (cnt > 0) rows.push({ y, x: sum / cnt });
+  }
+  _boatPath.key = key;
+  _boatPath.rows = rows;
+  return rows;
+}
+
+function riverBoatXAt(rows, fy) {
+  if (fy <= rows[0].y) return rows[0].x;
+  const last = rows[rows.length - 1];
+  if (fy >= last.y) return last.x;
+  for (let i = 0; i < rows.length - 1; i++) {
+    const a = rows[i], b = rows[i + 1];
+    if (fy >= a.y && fy <= b.y) {
+      const t = (fy - a.y) / Math.max(0.001, b.y - a.y);
+      return lerp(a.x, b.x, t);
+    }
+  }
+  return last.x;
+}
+
+function drawRiverBoats(ctx) {
+  if (!state || typeof Perf === 'undefined' || Perf.lite) return;
+  const rows = riverBoatRows();
+  if (rows.length < 5) return;
+  const span = N + 3;
+  const c = View.cull;
+  const t = View.time;
+  const boats = [
+    { off: 0.08, speed: 0.34, dir: 1, trim: '#d96a4e', phase: 0.4 },
+    { off: 0.56, speed: 0.26, dir: -1, trim: '#2f958a', phase: 2.1 }
+  ];
+  for (let i = 0; i < boats.length; i++) {
+    const bt = boats[i];
+    let frac = ((t * bt.speed / span + bt.off) % 1 + 1) % 1;
+    if (bt.dir < 0) frac = 1 - frac;
+    const fy = -1.5 + frac * span;
+    if (fy < rows[0].y - 1.2 || fy > rows[rows.length - 1].y + 1.2) continue;
+    const fx = riverBoatXAt(rows, clamp(fy, rows[0].y, rows[rows.length - 1].y));
+    const p = isoUV(fx, fy);
+    if (c && (p.x < c.x0 - 60 || p.x > c.x1 + 60 || p.y < c.y0 - 40 || p.y > c.y1 + 40)) continue;
+    const angBase = Math.atan2(HH, -HW);
+    const ang = bt.dir > 0 ? angBase : angBase + Math.PI;
+    const bob = Math.sin(t * 1.9 + bt.phase) * 0.55;
+    ctx.save();
+    ctx.translate(p.x, p.y + bob);
+    ctx.rotate(ang + Math.sin(t * 1.3 + bt.phase) * 0.03);
+    const hw = 2.1;
+    // موج پشت قایق
+    ctx.strokeStyle = 'rgba(255,255,255,.4)';
+    ctx.lineWidth = 1.05;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(-6.8, -1.1); ctx.lineTo(-11.5, -2.7);
+    ctx.moveTo(-6.8, 1.1); ctx.lineTo(-11.5, 2.7);
+    ctx.stroke();
+    // سایه‌ی روی آب
+    fillEllipse(ctx, -0.4, 1.6, 7.2, hw * 0.95, 'rgba(8,40,52,.2)');
+    // بدنه
+    ctx.beginPath();
+    ctx.moveTo(6.8, 0);
+    ctx.quadraticCurveTo(4.3, -hw, 1.6, -hw);
+    ctx.lineTo(-5.2, -hw * 0.86);
+    ctx.quadraticCurveTo(-6.7, -hw * 0.66, -6.7, 0);
+    ctx.quadraticCurveTo(-6.7, hw * 0.66, -5.2, hw * 0.86);
+    ctx.lineTo(1.6, hw);
+    ctx.quadraticCurveTo(4.3, hw, 6.8, 0);
+    ctx.closePath();
+    ctx.fillStyle = '#fbf5e6'; ctx.fill();
+    ctx.strokeStyle = 'rgba(38,58,66,.5)'; ctx.lineWidth = 0.6; ctx.lineJoin = 'round'; ctx.stroke();
+    // عرشه‌ی چوبی
+    roundRectPath(ctx, -4.4, -hw + 0.55, 8.6, hw * 2 - 1.1, 1.1);
+    ctx.fillStyle = '#e6d3ad'; ctx.fill();
+    // کابین با سقف رنگی
+    roundRectPath(ctx, -2.3, -hw + 0.82, 4.2, hw * 2 - 1.64, 0.95);
+    ctx.fillStyle = bt.trim; ctx.fill();
+    roundRectPath(ctx, -1.7, -hw + 1.35, 2.9, hw * 2 - 2.7, 0.6);
+    ctx.fillStyle = 'rgba(255,255,255,.35)'; ctx.fill();
+    // شیشه‌ی جلو
+    roundRectPath(ctx, 2.15, -hw + 1.0, 0.62, hw * 2 - 2.0, 0.3);
+    ctx.fillStyle = '#25404f'; ctx.fill();
+    ctx.restore();
+  }
 }

@@ -112,6 +112,12 @@ const Sound = (() => {
           tone(f * 2, 0.2, 'sine', 0.045, i * 0.085);
         });
         break;
+      case 'firework':
+        noise(0.42, 0.13, 560, 0, 0.5);
+        tone(130, 0.3, 'sine', 0.09, 0, 48);
+        noise(0.3, 0.08, 900, 0.34, 0.6);
+        tone(720, 0.16, 'triangle', 0.05, 0.05, 980);
+        break;
       case 'error':
         tone(180, 0.11, 'sawtooth', 0.07, 0, 145);
         tone(140, 0.16, 'triangle', 0.13, 0.09, 105);
