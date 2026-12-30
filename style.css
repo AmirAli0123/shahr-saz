@@ -31,6 +31,19 @@
   --glass-line: rgba(255, 255, 255, .76);
   --shadow-soft: 0 18px 40px -18px rgba(25, 48, 42, .42), 0 4px 14px rgba(25, 48, 42, .10), inset 0 1px 0 rgba(255, 255, 255, .88);
   --font: "Vazirmatn", "Vazir", "IRANSansX", "IRANSans", "Segoe UI", Tahoma, sans-serif;
+  /* حاشیه‌های امن نمایشگر گوشی (نوار وضعیت/نوچ و نوار خانه) */
+  --sat: 0px;
+  --sar: 0px;
+  --sab: 0px;
+  --sal: 0px;
+}
+@supports (top: env(safe-area-inset-top)) {
+  :root {
+    --sat: env(safe-area-inset-top, 0px);
+    --sar: env(safe-area-inset-right, 0px);
+    --sab: env(safe-area-inset-bottom, 0px);
+    --sal: env(safe-area-inset-left, 0px);
+  }
 }
 
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
@@ -53,7 +66,7 @@ html, body {
 
 body { user-select: none; -webkit-user-select: none; }
 
-button { font-family: inherit; color: inherit; }
+button { font-family: inherit; color: inherit; touch-action: manipulation; }
 button:focus-visible { outline: 2px solid var(--teal); outline-offset: 2px; }
 h1, h2, h3, p { margin: 0; }
 [hidden] { display: none !important; }
@@ -78,7 +91,7 @@ h1, h2, h3, p { margin: 0; }
 
 /* ---------- نوار بالا ---------- */
 .topbar {
-  position: fixed; top: 14px; right: 16px; left: 16px; z-index: 30;
+  position: fixed; top: calc(14px + var(--sat)); right: calc(16px + var(--sar)); left: calc(16px + var(--sal)); z-index: 30;
   display: flex; align-items: stretch; gap: 10px; pointer-events: none;
 }
 .topbar > * { pointer-events: auto; }
@@ -143,9 +156,9 @@ h1, h2, h3, p { margin: 0; }
 .icon-btn.off { color: #c26953; background: rgba(229, 107, 77, .12); }
 
 /* ---------- کارت‌های کناری ---------- */
-.side-panel { position: fixed; top: 95px; z-index: 20; width: 292px; padding: 15px 16px 16px; border-radius: 24px; }
-.objectives { right: 16px; transition: width .25s ease; }
-.pulse { left: 16px; max-height: calc(100vh - 270px); overflow-y: auto; scrollbar-width: thin; scrollbar-color: rgba(25, 49, 46, .18) transparent; }
+.side-panel { position: fixed; top: calc(95px + var(--sat)); z-index: 20; width: 292px; padding: 15px 16px 16px; border-radius: 24px; }
+.objectives { right: calc(16px + var(--sar)); transition: width .25s ease; }
+.pulse { left: calc(16px + var(--sal)); max-height: calc(100vh - 270px); overflow-y: auto; scrollbar-width: thin; scrollbar-color: rgba(25, 49, 46, .18) transparent; }
 .panel-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 .panel-title { display: flex; align-items: center; gap: 10px; min-width: 0; }
 .panel-ic { display: grid; place-items: center; width: 38px; height: 38px; flex: none; border-radius: 13px; }
@@ -258,7 +271,7 @@ h1, h2, h3, p { margin: 0; }
 .btn-gold { background: linear-gradient(135deg, #f0b449, #e09a2c); color: #4a2f07; box-shadow: 0 8px 18px -8px rgba(180, 115, 18, .55); }
 
 /* ---------- هدف موبایل ---------- */
-.mobile-goal { display: none; position: fixed; top: 132px; right: 10px; left: 10px; z-index: 20; align-items: center; gap: 9px; padding: 8px 11px; border-radius: 17px; }
+.mobile-goal { display: none; position: fixed; top: calc(132px + var(--sat)); right: calc(10px + var(--sar)); left: calc(10px + var(--sal)); z-index: 20; align-items: center; gap: 9px; padding: 8px 11px; border-radius: 17px; }
 .mg-ic { display: grid; place-items: center; width: 30px; height: 30px; flex: none; border-radius: 10px; background: var(--gold-soft); color: #a86d13; }
 .mg-ic .ic { width: 16px; height: 16px; }
 .mg-txt { flex: 1; min-width: 0; line-height: 1.35; }
@@ -267,13 +280,13 @@ h1, h2, h3, p { margin: 0; }
 .mg-progress { flex: none; padding: 3px 8px; border-radius: 9px; background: #fff2d5; color: #986010; font-size: 10.5px; font-weight: 800; }
 
 /* ---------- کنترل دوربین ---------- */
-.zoom-ctrls { position: fixed; left: 16px; bottom: 166px; z-index: 22; display: flex; flex-direction: column; gap: 2px; padding: 4px; border-radius: 16px; }
+.zoom-ctrls { position: fixed; left: calc(16px + var(--sal)); bottom: calc(166px + var(--sab)); z-index: 22; display: flex; flex-direction: column; gap: 2px; padding: 4px; border-radius: 16px; }
 .zoom-btn { display: grid; place-items: center; width: 34px; height: 34px; padding: 0; border: 0; border-radius: 12px; background: transparent; color: var(--ink-soft); cursor: pointer; transition: background .15s, color .15s; }
 .zoom-btn .ic { width: 17px; height: 17px; }
 .zoom-btn:hover { background: rgba(25, 49, 46, .08); color: var(--ink); }
 
 /* ---------- راهنمای شروع ---------- */
-.coach { position: fixed; top: 95px; left: 50%; z-index: 19; display: flex; align-items: flex-start; gap: 10px; width: min(430px, calc(100vw - 640px)); padding: 11px 12px; border-radius: 20px; border-color: rgba(255, 214, 126, .8); background: linear-gradient(145deg, rgba(255, 252, 240, .96), rgba(255, 244, 216, .92)); transform: translateX(-50%); animation: coachIn .5s cubic-bezier(.2, .8, .2, 1) both; }
+.coach { position: fixed; top: calc(95px + var(--sat)); left: 50%; z-index: 19; display: flex; align-items: flex-start; gap: 10px; width: min(430px, calc(100vw - 640px)); padding: 11px 12px; border-radius: 20px; border-color: rgba(255, 214, 126, .8); background: linear-gradient(145deg, rgba(255, 252, 240, .96), rgba(255, 244, 216, .92)); transform: translateX(-50%); animation: coachIn .5s cubic-bezier(.2, .8, .2, 1) both; }
 .coach-ic { display: grid; place-items: center; width: 32px; height: 32px; flex: none; border-radius: 11px; background: #ffe1a0; color: #9f6610; }
 .coach-ic .ic { width: 17px; height: 17px; }
 .coach-txt { min-width: 0; }
@@ -282,7 +295,7 @@ h1, h2, h3, p { margin: 0; }
 .coach .icon-btn { margin-top: -2px; color: #8b6b33; }
 
 /* ---------- پیام‌ها ---------- */
-.toasts { position: fixed; top: 95px; left: 50%; z-index: 70; display: flex; flex-direction: column; align-items: center; gap: 7px; width: min(420px, 88vw); pointer-events: none; transform: translateX(-50%); }
+.toasts { position: fixed; top: calc(95px + var(--sat)); left: 50%; z-index: 70; display: flex; flex-direction: column; align-items: center; gap: 7px; width: min(420px, 88vw); pointer-events: none; transform: translateX(-50%); }
 .toast { display: inline-flex; align-items: center; gap: 7px; max-width: 100%; padding: 8px 14px; border-radius: 14px; background: rgba(25, 49, 46, .93); color: #fff9ea; font-size: 12px; font-weight: 600; line-height: 1.6; box-shadow: 0 14px 30px -12px rgba(0, 0, 0, .5); animation: toastIn .34s cubic-bezier(.2, .8, .2, 1) both; }
 .toast .ic { width: 15px; height: 15px; }
 .toast.success { background: rgba(20, 108, 85, .96); }
@@ -292,7 +305,7 @@ h1, h2, h3, p { margin: 0; }
 .toast.out { animation: toastOut .28s ease-in both; }
 
 /* ---------- نوار ابزار ---------- */
-.dock-wrap { position: fixed; right: 0; bottom: 14px; left: 0; z-index: 30; display: flex; justify-content: center; padding: 0 14px; pointer-events: none; }
+.dock-wrap { position: fixed; right: 0; bottom: calc(14px + var(--sab)); left: 0; z-index: 30; display: flex; justify-content: center; padding: 0 calc(14px + var(--sar)) 0 calc(14px + var(--sal)); pointer-events: none; }
 .dock { pointer-events: auto; max-width: calc(100vw - 20px); padding: 8px 11px 10px; border-radius: 26px; box-shadow: 0 22px 50px -18px rgba(21, 45, 39, .5), 0 6px 18px rgba(21, 45, 39, .12), inset 0 1px 0 rgba(255, 255, 255, .9); }
 .dock-info { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 26px; padding: 0 4px 6px; }
 .dock-info-main { display: flex; align-items: center; gap: 7px; min-width: 0; }
@@ -324,7 +337,7 @@ kbd { padding: 1px 5px; border-radius: 5px; background: rgba(25, 49, 46, .08); b
 .tool.active .tool-key { background: rgba(255, 255, 255, .14); color: rgba(255, 255, 255, .82); }
 
 /* ---------- پنجره‌ها ---------- */
-.modal-backdrop { position: fixed; inset: 0; z-index: 80; display: grid; place-items: center; padding: 16px; background: rgba(13, 31, 28, .45); -webkit-backdrop-filter: blur(7px); backdrop-filter: blur(7px); animation: fadeIn .2s ease both; }
+.modal-backdrop { position: fixed; inset: 0; z-index: 80; display: grid; place-items: center; padding: calc(16px + var(--sat)) calc(16px + var(--sar)) calc(16px + var(--sab)) calc(16px + var(--sal)); background: rgba(13, 31, 28, .45); -webkit-backdrop-filter: blur(7px); backdrop-filter: blur(7px); animation: fadeIn .2s ease both; }
 .modal { position: relative; width: min(570px, 100%); max-height: min(88vh, 760px); overflow-y: auto; padding: 24px 24px 20px; border-radius: 28px; scrollbar-width: thin; animation: modalIn .34s cubic-bezier(.2, .8, .2, 1) both; }
 .modal-x { position: absolute; top: 14px; left: 14px; background: rgba(25, 49, 46, .06); }
 .modal h2 { padding-left: 38px; font-size: 21px; font-weight: 800; line-height: 1.5; }
@@ -367,7 +380,7 @@ kbd { padding: 1px 5px; border-radius: 5px; background: rgba(25, 49, 46, .08); b
 }
 
 @media (max-width: 1180px) {
-  .topbar { top: 12px; right: 12px; left: 12px; gap: 8px; }
+  .topbar { top: calc(12px + var(--sat)); right: calc(12px + var(--sar)); left: calc(12px + var(--sal)); gap: 8px; }
   .brand { padding: 7px 9px 7px 11px; border-radius: 19px; }
   .brand-mark { width: 38px; height: 38px; }
   .brand-text h1 { font-size: 18px; }
@@ -387,25 +400,25 @@ kbd { padding: 1px 5px; border-radius: 5px; background: rgba(25, 49, 46, .08); b
   .dayclock small { font-size: 9.5px; }
   .speed-btn { width: 27px; height: 27px; border-radius: 9px; }
   .icon-btn { width: 31px; height: 31px; border-radius: 10px; }
-  .side-panel { top: 86px; width: 260px; padding: 13px 14px 14px; border-radius: 22px; }
-  .objectives { right: 12px; }
-  .pulse { left: 12px; max-height: calc(100vh - 250px); }
-  .zoom-ctrls { left: 12px; }
-  .coach { top: 86px; }
-  .toasts { top: 86px; }
+  .side-panel { top: calc(86px + var(--sat)); width: 260px; padding: 13px 14px 14px; border-radius: 22px; }
+  .objectives { right: calc(12px + var(--sar)); }
+  .pulse { left: calc(12px + var(--sal)); max-height: calc(100vh - 250px); }
+  .zoom-ctrls { left: calc(12px + var(--sal)); }
+  .coach { top: calc(86px + var(--sat)); }
+  .toasts { top: calc(86px + var(--sat)); }
   .brand-text p { display: flex; }
 }
 
 @media (max-width: 1040px) {
   .brand-text p { display: none; }
   .pulse:not(.inspecting) { display: none; }
-  .pulse.inspecting { display: block; top: auto; bottom: 158px; left: 12px; width: 258px; max-height: 47vh; }
-  .coach { top: 82px; width: min(420px, calc(100vw - 32px)); }
-  .toasts { top: 82px; }
+  .pulse.inspecting { display: block; top: auto; bottom: calc(158px + var(--sab)); left: calc(12px + var(--sal)); width: 258px; max-height: 47vh; }
+  .coach { top: calc(82px + var(--sat)); width: min(420px, calc(100vw - 32px)); }
+  .toasts { top: calc(82px + var(--sat)); }
 }
 
 @media (max-width: 940px) {
-  .topbar { top: 9px; right: 9px; left: 9px; flex-wrap: wrap; gap: 7px; }
+  .topbar { top: calc(9px + var(--sat)); right: calc(9px + var(--sar)); left: calc(9px + var(--sal)); flex-wrap: wrap; gap: 7px; }
   .brand { flex: 1; min-width: 0; padding: 6px 8px 6px 10px; border-radius: 17px; }
   .brand-mark { width: 36px; height: 36px; }
   .brand-text h1 { font-size: 17px; }
@@ -415,12 +428,12 @@ kbd { padding: 1px 5px; border-radius: 5px; background: rgba(25, 49, 46, .08); b
   .stats { order: 3; flex: 1 0 100%; justify-content: flex-start; gap: 0; overflow-x: auto; padding: 4px 5px; border-radius: 16px; scrollbar-width: none; }
   .stats::-webkit-scrollbar { display: none; }
   .stat { flex: 1 0 auto; min-width: 108px; padding: 3px 8px; }
-  .objectives { top: 132px; }
-  .objectives.collapsed { top: 132px; }
-  .zoom-ctrls { bottom: 157px; }
-  .coach { top: 132px; }
-  .toasts { top: 132px; }
-  .dock-wrap { bottom: 9px; padding: 0 8px; }
+  .objectives { top: calc(132px + var(--sat)); }
+  .objectives.collapsed { top: calc(132px + var(--sat)); }
+  .zoom-ctrls { bottom: calc(157px + var(--sab)); }
+  .coach { top: calc(132px + var(--sat)); }
+  .toasts { top: calc(132px + var(--sat)); }
+  .dock-wrap { bottom: calc(9px + var(--sab)); padding: 0 calc(8px + var(--sar)) 0 calc(8px + var(--sal)); }
   .dock { max-width: calc(100vw - 12px); padding: 7px 8px 8px; border-radius: 22px; }
   .tool { width: 68px; padding: 7px 3px 5px; border-radius: 14px; }
   .tool-ic { width: 31px; height: 31px; border-radius: 10px; }
@@ -431,12 +444,12 @@ kbd { padding: 1px 5px; border-radius: 5px; background: rgba(25, 49, 46, .08); b
 
 @media (max-width: 880px) {
   .objectives { display: none; }
-  .mobile-goal { display: flex; top: 126px; }
-  .pulse.inspecting { bottom: 154px; left: 8px; width: 248px; }
-  .zoom-ctrls { right: 9px; bottom: 152px; left: auto; flex-direction: row; border-radius: 14px; padding: 3px; }
+  .mobile-goal { display: flex; top: calc(126px + var(--sat)); }
+  .pulse.inspecting { bottom: calc(154px + var(--sab)); left: calc(8px + var(--sal)); width: 248px; }
+  .zoom-ctrls { right: calc(9px + var(--sar)); bottom: calc(152px + var(--sab)); left: auto; flex-direction: row; border-radius: 14px; padding: 3px; }
   .zoom-btn { width: 32px; height: 32px; }
-  .coach { top: 182px; }
-  .toasts { top: 182px; }
+  .coach { top: calc(182px + var(--sat)); }
+  .toasts { top: calc(182px + var(--sat)); }
   .coach { width: min(430px, calc(100vw - 20px)); }
 }
 
@@ -462,14 +475,14 @@ kbd { padding: 1px 5px; border-radius: 5px; background: rgba(25, 49, 46, .08); b
   .stat-txt small { font-size: 8.5px; }
   .stat-label { font-size: 9px; }
   .mini-bar { width: 42px; height: 3px; }
-  .mobile-goal { top: 122px; padding: 7px 9px; border-radius: 15px; }
-  .coach { top: 176px; padding: 9px 10px; gap: 8px; border-radius: 17px; }
+  .mobile-goal { top: calc(122px + var(--sat)); padding: 7px 9px; border-radius: 15px; }
+  .coach { top: calc(176px + var(--sat)); padding: 9px 10px; gap: 8px; border-radius: 17px; }
   .coach-ic { width: 28px; height: 28px; border-radius: 9px; }
   .coach-txt strong { font-size: 11.5px; }
   .coach-txt p { font-size: 10px; line-height: 1.75; }
-  .toasts { top: 176px; }
-  .zoom-ctrls { bottom: 145px; }
-  .pulse.inspecting { bottom: 145px; left: 7px; width: 242px; max-height: 40vh; }
+  .toasts { top: calc(176px + var(--sat)); }
+  .zoom-ctrls { bottom: calc(145px + var(--sab)); }
+  .pulse.inspecting { bottom: calc(145px + var(--sab)); left: calc(7px + var(--sal)); width: 242px; max-height: 40vh; }
   .dock-info { padding: 0 2px 5px; gap: 6px; }
   .dock-info-side { display: none; }
   .dock-desc { font-size: 10px; }
@@ -491,16 +504,42 @@ kbd { padding: 1px 5px; border-radius: 5px; background: rgba(25, 49, 46, .08); b
   .top-actions #helpBtn { display: none; }
   .day-icon { display: none; }
   .stats { margin-top: -1px; }
-  .mobile-goal { top: 116px; }
-  .coach { top: 170px; }
-  .toasts { top: 170px; }
+  .mobile-goal { top: calc(116px + var(--sat)); }
+  .coach { top: calc(170px + var(--sat)); }
+  .toasts { top: calc(170px + var(--sat)); }
 }
 
 @media (max-height: 640px) and (min-width: 881px) {
-  .side-panel { top: 84px; max-height: calc(100vh - 235px); overflow-y: auto; }
+  .side-panel { top: calc(84px + var(--sat)); max-height: calc(100vh - 235px); overflow-y: auto; }
   .goals-extra { display: none; }
-  .coach { top: 84px; }
-  .zoom-ctrls { bottom: 156px; }
+  .coach { top: calc(84px + var(--sat)); }
+  .zoom-ctrls { bottom: calc(156px + var(--sab)); }
+}
+
+/* ---------- گوشی در حالت افقی (ارتفاع کم) ---------- */
+@media (max-height: 520px) and (max-width: 940px) {
+  .mobile-goal { display: none !important; }
+  .coach { top: calc(100px + var(--sat)); }
+  .toasts { top: calc(100px + var(--sat)); }
+  .objectives { top: calc(100px + var(--sat)); }
+  .pulse.inspecting { bottom: calc(112px + var(--sab)); max-height: 44vh; }
+  .zoom-ctrls { bottom: calc(112px + var(--sab)); }
+  .dock-info { display: none; }
+  .dock { padding: 6px 8px; border-radius: 20px; }
+  .tool { padding: 5px 3px 4px; }
+}
+
+/* ---------- گوشی‌های خیلی باریک ---------- */
+@media (max-width: 370px) {
+  .brand { padding: 4px 6px 4px 7px; gap: 5px; }
+  .brand-mark { width: 29px; height: 29px; }
+  .brand-text h1 { font-size: 14.5px; }
+  .timebar { gap: 3px; padding: 3px 4px; }
+  .speed-group { padding: 2px 1px; }
+  .speed-btn { width: 22px; height: 24px; font-size: 9.5px; }
+  .top-actions .icon-btn { width: 25px; height: 25px; }
+  .top-actions .icon-btn .ic { width: 15px; height: 15px; }
+  .top-actions #resetBtn { display: none; }
 }
 
 /* ---------- اشاره‌گر ابزارها ---------- */
@@ -519,4 +558,40 @@ body[data-tool="water"] #game { cursor: crosshair; }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
+}
+
+/* ---------- حالت بهینه (روان‌سازی بازی) ---------- */
+#perfBtn.on { color: #0f6e63; background: var(--teal-soft); box-shadow: inset 0 0 0 1px rgba(28, 133, 123, .3); }
+#perfBtn.on:hover { background: #c8e9e2; }
+
+body.perf-lite .glass {
+  -webkit-backdrop-filter: none; backdrop-filter: none;
+  background: linear-gradient(150deg, rgba(255, 252, 245, .975), rgba(247, 241, 228, .955));
+  box-shadow: 0 10px 22px -16px rgba(25, 48, 42, .4), inset 0 1px 0 rgba(255, 255, 255, .88);
+}
+body.perf-lite .brand-mark { filter: none; }
+body.perf-lite .goal-bar i::after { display: none; animation: none; }
+body.perf-lite .modal-backdrop { -webkit-backdrop-filter: none; backdrop-filter: none; background: rgba(13, 31, 28, .6); }
+body.perf-lite .stat.shake, body.perf-lite .goal-bump { animation: none; }
+body.perf-lite .toast { box-shadow: 0 6px 14px -8px rgba(0, 0, 0, .45); }
+body.perf-lite .dock { box-shadow: 0 10px 22px -12px rgba(21, 45, 39, .45), inset 0 1px 0 rgba(255, 255, 255, .9); }
+body.perf-lite .modal { box-shadow: 0 18px 40px -18px rgba(10, 24, 22, .55), inset 0 1px 0 rgba(255, 255, 255, .88); }
+
+/* ---------- گوشی و لمسی ---------- */
+body.is-mobile .tools { scroll-snap-type: x proximity; -webkit-overflow-scrolling: touch; scroll-padding: 0 10px; overscroll-behavior-x: contain; }
+body.is-mobile .tool { scroll-snap-align: center; scroll-snap-stop: normal; }
+body.is-mobile .stats { -webkit-overflow-scrolling: touch; overscroll-behavior-x: contain; }
+body.is-mobile .pulse { scrollbar-width: none; }
+body.is-mobile .dock-info-side { display: none; }
+
+@media (hover: none) {
+  .tool:hover:not(.active) { background: rgba(255, 255, 255, .43); box-shadow: none; transform: none; }
+  .speed-btn:hover:not(.active) { background: transparent; color: var(--ink-soft); }
+  .icon-btn:hover:not(.off):not(.on) { background: transparent; color: var(--ink-soft); }
+  .zoom-btn:hover { background: transparent; color: var(--ink-soft); }
+  .collapse-btn:hover { background: rgba(25, 49, 46, .06); }
+  .btn:hover { transform: none; filter: none; }
+  .btn-soft:hover { background: rgba(25, 49, 46, .075); }
+  .btn-danger:hover { background: #ffe7de; }
+  .btn-primary:hover { filter: none; }
 }

@@ -60,13 +60,14 @@ function smokePointsFor(b, cx, cy) {
 function emitAmbientFx(dt) {
   if (!state) return;
   const step = Math.min(dt, 0.06);
+  const rateMul = (typeof Perf !== 'undefined' && Perf.lite) ? 0.55 : 1; // حالت بهینه: دود کمتر
   for (let i = 0; i < state.grid.length; i++) {
     const b = state.grid[i].b;
     if (!b || (b.type !== 'factory' && b.type !== 'power')) continue;
     let rate;
     if (b.type === 'factory') rate = b.level >= 3 ? 2.2 : (b.level === 2 ? 1.65 : 1.15);
     else rate = 1.75;
-    let acc = (smokeTimers.get(b.id) || 0) + step * rate;
+    let acc = (smokeTimers.get(b.id) || 0) + step * rate * rateMul;
     while (acc >= 1) {
       acc -= 1;
       const p = cellWorld(b.x, b.y);
@@ -81,10 +82,17 @@ function emitAmbientFx(dt) {
 const CAR_COLORS = ['#e4694f', '#f4ead6', '#2f958a', '#efb648', '#5a8db5', '#d77e9a', '#f7f1e3'];
 function drawCars(ctx) {
   if (!state || View.zoom < 0.5) return;
+  const lite = typeof Perf !== 'undefined' && Perf.lite;
+  if (lite && View.zoom < 0.62) return; // حالت بهینه: در نمای دور، خودروها رسم نمی‌شوند
   const time = View.time;
   const night = View.sky.night || 0;
+  const cull = View.cull;
   for (let y = 0; y < N; y++) {
     for (let x = 0; x < N; x++) {
+      if (cull) {
+        const tx = (x - y) * HW, ty = (x + y + 1) * HH;
+        if (tx < cull.x0 - 36 || tx > cull.x1 + 36 || ty < cull.y0 - 36 || ty > cull.y1 + 36) continue;
+      }
       const b = state.grid[idx(x, y)].b;
       if (!b || b.type !== 'road') continue;
       const h = hash2(x, y, 313);
@@ -121,11 +129,17 @@ function drawCars(ctx) {
       fillCircle(ctx, -3.9, 1.7, 1.05, '#262b2e');
       fillCircle(ctx, 4.3, 1.6, 1.05, '#262b2e');
       if (night > 0.25) {
-        ctx.shadowColor = 'rgba(255,222,150,.95)';
-        ctx.shadowBlur = 6;
-        fillCircle(ctx, 5.2, -1, 0.9, '#fff3c8');
-        fillCircle(ctx, 5.2, 1, 0.9, '#fff3c8');
-        ctx.shadowBlur = 0;
+        if (lite) {
+          // حالت بهینه: چراغ‌ها بدون سایه‌ی محو (shadowBlur)
+          fillCircle(ctx, 5.2, -1, 1.5, 'rgba(255,226,160,.55)');
+          fillCircle(ctx, 5.2, 1, 1.5, 'rgba(255,226,160,.55)');
+        } else {
+          ctx.shadowColor = 'rgba(255,222,150,.95)';
+          ctx.shadowBlur = 6;
+          fillCircle(ctx, 5.2, -1, 0.9, '#fff3c8');
+          fillCircle(ctx, 5.2, 1, 0.9, '#fff3c8');
+          ctx.shadowBlur = 0;
+        }
         fillCircle(ctx, -5.3, -0.8, 0.7, 'rgba(255,98,72,.85)');
         fillCircle(ctx, -5.3, 0.9, 0.7, 'rgba(255,98,72,.85)');
       }
@@ -134,8 +148,13 @@ function drawCars(ctx) {
   }
 }
 
-/* فهرست اشیای صحنه (ساختمان‌ها و درخت‌ها) برای رسم عمق‌محور */
+/* فهرست اشیای صحنه (ساختمان‌ها و درخت‌ها) برای رسم عمق‌محور
+   فهرست مرتب‌شده کش می‌شود و فقط وقتی نقشه عوض شود دوباره ساخته می‌شود */
+let _sceneCacheKey = null;
+let _sceneCacheObjs = null;
+
 function collectSceneObjects() {
+  if (_sceneCacheObjs && _sceneCacheKey === sceneVersion) return _sceneCacheObjs;
   const objs = [];
   for (let y = 0; y < N; y++) {
     for (let x = 0; x < N; x++) {
@@ -150,24 +169,31 @@ function collectSceneObjects() {
     }
   }
   objs.sort((a, b) => (a.d - b.d) || (a.k - b.k));
+  _sceneCacheKey = sceneVersion;
+  _sceneCacheObjs = objs;
   return objs;
 }
 
 function drawSceneObjects(ctx, lightsOnly) {
   const objs = collectSceneObjects();
+  const c = View.cull;
   if (lightsOnly) {
-    for (const o of objs) {
+    for (let i = 0; i < objs.length; i++) {
+      const o = objs[i];
       if (o.kind !== 'b') continue;
+      const px = (o.x - o.y) * HW, py = (o.x + o.y + 1) * HH;
+      if (c && (px < c.x0 - 96 || px > c.x1 + 96 || py < c.y0 - 200 || py > c.y1 + 60)) continue;
       const b = o.b;
       if (b.type === 'water' || b.type === 'factory' || b.type === 'power' || b.type === 'shop' || b.type === 'house' || b.type === 'school' || b.type === 'park') {
-        const p = cellWorld(o.x, o.y);
-        drawBuilding(ctx, b, p.x, p.y, { lightsOnly: true, time: View.time });
+        drawBuilding(ctx, b, px, py, { lightsOnly: true, time: View.time });
       }
     }
     return;
   }
-  for (const o of objs) {
-    const p = cellWorld(o.x, o.y);
+  for (let i = 0; i < objs.length; i++) {
+    const o = objs[i];
+    const px = (o.x - o.y) * HW, py = (o.x + o.y + 1) * HH;
+    if (c && (px < c.x0 - 96 || px > c.x1 + 96 || py < c.y0 - 200 || py > c.y1 + 60)) continue;
     if (o.kind === 't') {
       drawTileTree(ctx, o.x, o.y, { tree: o.tree }, View.time);
       continue;
@@ -177,13 +203,13 @@ function drawSceneObjects(ctx, lightsOnly) {
     const sc = 0.42 + 0.58 * easeOutBack(popT);
     if (sc < 0.995) {
       ctx.save();
-      ctx.translate(p.x, p.y + 2);
+      ctx.translate(px, py + 2);
       ctx.scale(sc, sc);
-      ctx.translate(-p.x, -(p.y + 2));
-      drawBuilding(ctx, b, p.x, p.y, { lightsOnly: false, time: View.time });
+      ctx.translate(-px, -(py + 2));
+      drawBuilding(ctx, b, px, py, { lightsOnly: false, time: View.time });
       ctx.restore();
     } else {
-      drawBuilding(ctx, b, p.x, p.y, { lightsOnly: false, time: View.time });
+      drawBuilding(ctx, b, px, py, { lightsOnly: false, time: View.time });
     }
   }
 }

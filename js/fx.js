@@ -31,7 +31,8 @@ const FX = {
   },
 
   spawnParticle(p) {
-    if (particles.length > 520) particles.shift();
+    const cap = (typeof Perf !== 'undefined' && Perf.lite) ? 200 : 520;
+    if (particles.length > cap) particles.shift();
     particles.push(p);
   },
 
@@ -46,6 +47,7 @@ const FX = {
   },
 
   burst(wx, wy, colors, count, opts = {}) {
+    if (typeof Perf !== 'undefined' && Perf.lite) count = Math.max(4, Math.round(count * 0.6)); // حالت بهینه: ذرات کمتر
     const jx = opts.jitterX !== undefined ? opts.jitterX : 7;
     for (let i = 0; i < count; i++) {
       const ang = -Math.PI / 2 + fxRange(-1, 1) * (opts.spread || 1.15);
@@ -88,7 +90,8 @@ const FX = {
   },
 
   demolish(wx, wy) {
-    for (let i = 0; i < 12; i++) {
+    const n = (typeof Perf !== 'undefined' && Perf.lite) ? 7 : 12;
+    for (let i = 0; i < n; i++) {
       this.spawnParticle({
         kind: 'puff', x: wx + fxRange(-12, 12), y: wy + fxRange(-8, 6),
         vx: fxRange(-24, 24), vy: fxRange(-26, 2), g: -8, drag: 1.5,
@@ -114,6 +117,7 @@ const FX = {
   },
 
   smoke(wx, wy, tint = '#eeeae2', strength = 1) {
+    if (typeof Perf !== 'undefined' && Perf.lite && particles.length > 110) return; // حالت بهینه: سقف ذرات دود
     this.spawnParticle({
       kind: 'smoke',
       x: wx + fxRange(-2, 2), y: wy + fxRange(-2, 2),
@@ -127,7 +131,8 @@ const FX = {
 
   confetti(w, h) {
     const colors = ['#f3b54a', '#e56b4d', '#2b9a8c', '#f7e7b2', '#6ac4da', '#e88aa4', '#9ad48e'];
-    for (let i = 0; i < 76; i++) {
+    const n = (typeof Perf !== 'undefined' && Perf.lite) ? 32 : 76;
+    for (let i = 0; i < n; i++) {
       screenParticles.push({
         x: fxRange(0, w), y: fxRange(-h * 0.35, -12),
         vx: fxRange(-34, 34), vy: fxRange(80, 190),

@@ -38,11 +38,16 @@ function advanceFrame(dt) {
 
 /* ---------- لایه‌های زمین ---------- */
 function drawGroundLayer(ctx) {
+  const c = View.cull;
   for (let d = 0; d <= 2 * N - 2; d++) {
     const x0 = Math.max(0, d - (N - 1));
     const x1 = Math.min(N - 1, d);
     for (let x = x0; x <= x1; x++) {
       const y = d - x;
+      if (c) {
+        const px = (x - y) * HW, py = (x + y + 1) * HH;
+        if (px < c.x0 - 80 || px > c.x1 + 80 || py < c.y0 - 50 || py > c.y1 + 50) continue;
+      }
       drawTileGround(ctx, x, y, state.grid[idx(x, y)], View.time);
     }
   }
@@ -57,15 +62,24 @@ function drawRoadLayer(ctx) {
 }
 
 function drawNightRoadLamps(ctx) {
+  const c = View.cull;
+  const lite = Perf.lite;
   for (let y = 0; y < N; y++) {
     for (let x = 0; x < N; x++) {
+      const px = (x - y) * HW, py = (x + y + 1) * HH;
+      if (c && (px < c.x0 - 52 || px > c.x1 + 52 || py < c.y0 - 52 || py > c.y1 + 52)) continue;
       const b = state.grid[idx(x, y)].b;
       if (!b || b.type !== 'road') continue;
       const h = hash2(x, y, 977);
       if (h > 0.27) continue;
-      const p = cellWorld(x, y);
       const side = hash2(x, y, 983) > 0.5 ? 1 : -1;
-      const lx = p.x + side * 16, ly = p.y - 3;
+      const lx = px + side * 16, ly = py - 3;
+      if (lite) {
+        // حالت بهینه: هاله‌ی ساده به‌جای گرادیان شعاعی
+        fillCircle(ctx, lx, ly, 14, 'rgba(255,200,112,.14)');
+        fillCircle(ctx, lx, ly, 1.5, 'rgba(255,238,196,.9)');
+        continue;
+      }
       const g = ctx.createRadialGradient(lx, ly, 1, lx, ly, 32);
       g.addColorStop(0, 'rgba(255,210,124,.3)');
       g.addColorStop(0.4, 'rgba(255,194,106,.1)');
@@ -202,7 +216,7 @@ function drawGhost(ctx) {
   if (tool === 'road') {
     ctx.save();
     ctx.globalAlpha = valid ? 0.7 : 0.34;
-    if (!valid && ctx.filter !== undefined) ctx.filter = 'grayscale(70%)';
+    if (!valid && !Perf.lite && ctx.filter !== undefined) ctx.filter = 'grayscale(70%)';
     drawRoadShape(ctx, x, y, []);
     ctx.restore();
     return;
@@ -212,7 +226,7 @@ function drawGhost(ctx) {
   const gb = { type: tool, level: 1, seed: 20240607, anim: 1, flash: 0 };
   ctx.save();
   ctx.globalAlpha = valid ? 0.82 : 0.34;
-  if (!valid && ctx.filter !== undefined) ctx.filter = 'grayscale(65%)';
+  if (!valid && !Perf.lite && ctx.filter !== undefined) ctx.filter = 'grayscale(65%)';
   drawBuilding(ctx, gb, p.x, p.y, { time: View.time });
   ctx.restore();
 
@@ -327,10 +341,14 @@ function drawScene() {
   View.sky = sky;
   const w = View.w, h = View.h;
 
-  ctx.setTransform(View.dpr, 0, 0, View.dpr, 0, 0);
+  ctx.setTransform(View.pxRatio, 0, 0, View.pxRatio, 0, 0);
   ctx.globalAlpha = 1;
   ctx.globalCompositeOperation = 'source-over';
   drawSky(ctx, w, h, sky, View.time);
+
+  // محدوده‌ی دید در مختصات جهان؛ اشیای بیرون کادر رسم نمی‌شوند
+  const w0 = screenToWorld(0, 0), w1 = screenToWorld(w, h);
+  View.cull = { x0: w0.x, y0: w0.y, x1: w1.x, y1: w1.y };
 
   // --- لایه‌ی جهان ---
   ctx.save();
@@ -371,5 +389,5 @@ function drawScene() {
   ctx.restore();
 
   drawScreenParticles(ctx);
-  drawVignette(ctx, w, h);
+  if (!Perf.lite) drawVignette(ctx, w, h);
 }

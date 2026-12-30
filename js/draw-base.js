@@ -8,7 +8,9 @@ const TAU = Math.PI * 2;
 const View = {
   canvas: null,
   ctx: null,
-  dpr: 1,
+  dpr: 1,          // تراکم پیکسلی مؤثر (سقف‌دار)
+  pxRatio: 1,      // نسبت پیکسل بوم به واحد منطقی (شامل مقیاس حالت بهینه)
+  renderScale: 1,  // مقیاس داخلی رندر (در حالت بهینه کمتر از ۱)
   w: 1280,
   h: 720,
   zoom: 0.8,
@@ -17,6 +19,7 @@ const View = {
   camX: 0,
   camY: 0,
   time: 0,
+  cull: null,      // محدوده‌ی دید در مختصات جهان (برای حذف رسم بیرون از کادر)
   sky: { night: 0, dusk: 0, dawn: 0, sunT: -1 },
   hover: { x: -1, y: -1, active: false, valid: false, reason: '' },
   pointer: { x: 0, y: 0, inside: false },
@@ -231,23 +234,49 @@ function drawFootprint(ctx, cx, cy, f, color = '#e9dfc7') {
 function initCanvas(canvas) {
   View.canvas = canvas;
   View.ctx = canvas.getContext('2d', { alpha: false });
+  View.minZoom = (typeof Device !== 'undefined' && Device.isMobile) ? 0.34 : 0.42;
   resizeCanvas();
   window.addEventListener('resize', () => {
     resizeCanvas();
     if (View.initialized) clampCamera();
   });
+  window.addEventListener('orientationchange', () => {
+    setTimeout(() => {
+      resizeCanvas();
+      if (View.initialized) clampCamera();
+    }, 120);
+  });
+  // نوار آدرس مرورگر گوشی با ظاهر/محو شدن، visualViewport را تغییر می‌دهد
+  if (window.visualViewport) {
+    let vvTimer = 0;
+    window.visualViewport.addEventListener('resize', () => {
+      if (vvTimer) clearTimeout(vvTimer);
+      vvTimer = setTimeout(() => {
+        vvTimer = 0;
+        resizeCanvas();
+        if (View.initialized) clampCamera();
+      }, 90);
+    });
+  }
   View.initialized = true;
 }
 
 function resizeCanvas() {
-  const w = Math.max(320, window.innerWidth);
-  const h = Math.max(360, window.innerHeight);
+  const w = Math.max(320, window.innerWidth || 320);
+  const h = Math.max(360, window.innerHeight || 360);
   View.w = w;
   View.h = h;
-  View.dpr = Math.min(window.devicePixelRatio || 1, 2);
+  const lite = typeof Perf !== 'undefined' && Perf.lite;
+  const rawDpr = window.devicePixelRatio || 1;
+  // حالت بهینه: سقف تراکم پیکسلی ۱ + کمی کاهش رزولوشن داخلی → بار بسیار کمتر روی GPU/CPU
+  View.dpr = lite ? Math.min(rawDpr, 1) : Math.min(rawDpr, 2);
+  View.renderScale = lite ? 0.85 : 1;
+  View.pxRatio = View.dpr * View.renderScale;
   const c = View.canvas;
-  c.width = Math.round(w * View.dpr);
-  c.height = Math.round(h * View.dpr);
+  const bw = Math.max(1, Math.round(w * View.pxRatio));
+  const bh = Math.max(1, Math.round(h * View.pxRatio));
+  if (c.width !== bw) c.width = bw;
+  if (c.height !== bh) c.height = bh;
 }
 
 function screenToWorld(sx, sy) {
@@ -280,10 +309,11 @@ function clampCamera() {
 function fitCamera() {
   const w = View.w, h = View.h;
   const compact = w <= 940;
-  const topPad = compact ? 178 : 96;
-  const bottomPad = compact ? 146 : 162;
+  const short = compact && h < 540; // گوشی در حالت افقی
+  const topPad = compact ? (short ? 102 : 178) : 96;
+  const bottomPad = compact ? (short ? 112 : 146) : 162;
   const availW = w * (compact ? 0.98 : 0.9);
-  const availH = Math.max(220, h - topPad - bottomPad);
+  const availH = Math.max(160, h - topPad - bottomPad);
   const fit = Math.min(availW / (N * TW), availH / (N * TH));
   View.zoom = clamp(fit, View.minZoom, 1.02);
   const targetY = (topPad + h - bottomPad) / 2;

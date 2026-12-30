@@ -62,11 +62,15 @@ function drawSky(ctx, w, h, sky, time) {
   ctx.fillStyle = grad;
   ctx.fillRect(0, 0, w, h);
 
+  const lite = typeof Perf !== 'undefined' && Perf.lite;
+
   // ستاره‌ها
   const starAlpha = clamp((sky.night - 0.08) * 1.4, 0, 1);
   if (starAlpha > 0.01) {
+    const step = lite ? 2 : 1;
     ctx.save();
-    for (const s of Sky.stars) {
+    for (let i = 0; i < Sky.stars.length; i += step) {
+      const s = Sky.stars[i];
       const tw = 0.45 + 0.55 * Math.abs(Math.sin(time * s.speed + s.phase));
       const a = starAlpha * tw * 0.9;
       const x = s.x * w, y = s.y * h;
@@ -89,14 +93,18 @@ function drawSky(ctx, w, h, sky, time) {
     const sx = w * (0.1 + 0.8 * sky.sunT);
     const sy = h * (0.3 - 0.17 * Math.sin(sky.sunT * Math.PI));
     const warm = clamp(1 - Math.abs(sky.sunT - 0.5) * 2, 0, 1);
-    const halo = ctx.createRadialGradient(sx, sy, 6, sx, sy, 150 + 40 * warm);
-    halo.addColorStop(0, 'rgba(255,236,170,.85)');
-    halo.addColorStop(0.35, 'rgba(255,213,130,.28)');
-    halo.addColorStop(1, 'rgba(255,205,120,0)');
-    ctx.fillStyle = halo;
-    ctx.beginPath();
-    ctx.arc(sx, sy, 195, 0, TAU);
-    ctx.fill();
+    if (!lite) {
+      const halo = ctx.createRadialGradient(sx, sy, 6, sx, sy, 150 + 40 * warm);
+      halo.addColorStop(0, 'rgba(255,236,170,.85)');
+      halo.addColorStop(0.35, 'rgba(255,213,130,.28)');
+      halo.addColorStop(1, 'rgba(255,205,120,0)');
+      ctx.fillStyle = halo;
+      ctx.beginPath();
+      ctx.arc(sx, sy, 195, 0, TAU);
+      ctx.fill();
+    } else {
+      fillCircle(ctx, sx, sy, 44, 'rgba(255,226,150,.18)');
+    }
     ctx.beginPath();
     ctx.arc(sx, sy, 23, 0, TAU);
     ctx.fillStyle = '#fff2bc';
@@ -114,14 +122,18 @@ function drawSky(ctx, w, h, sky, time) {
     const my = h * (0.27 - 0.13 * Math.sin(nightT * Math.PI));
     ctx.save();
     ctx.globalAlpha = clamp(sky.night * 1.1, 0, 1);
-    const halo = ctx.createRadialGradient(mx, my, 5, mx, my, 95);
-    halo.addColorStop(0, 'rgba(217,226,255,.5)');
-    halo.addColorStop(0.4, 'rgba(170,190,255,.14)');
-    halo.addColorStop(1, 'rgba(160,180,255,0)');
-    ctx.fillStyle = halo;
-    ctx.beginPath();
-    ctx.arc(mx, my, 100, 0, TAU);
-    ctx.fill();
+    if (!lite) {
+      const halo = ctx.createRadialGradient(mx, my, 5, mx, my, 95);
+      halo.addColorStop(0, 'rgba(217,226,255,.5)');
+      halo.addColorStop(0.4, 'rgba(170,190,255,.14)');
+      halo.addColorStop(1, 'rgba(160,180,255,0)');
+      ctx.fillStyle = halo;
+      ctx.beginPath();
+      ctx.arc(mx, my, 100, 0, TAU);
+      ctx.fill();
+    } else {
+      fillCircle(ctx, mx, my, 36, 'rgba(190,205,255,.12)');
+    }
     ctx.beginPath();
     ctx.arc(mx, my, 19, 0, TAU);
     ctx.fillStyle = '#f1f1df';
@@ -133,7 +145,9 @@ function drawSky(ctx, w, h, sky, time) {
 
   // ابرها
   ctx.save();
-  for (const c of Sky.clouds) {
+  const cloudCount = lite ? 4 : Sky.clouds.length;
+  for (let ci = 0; ci < cloudCount; ci++) {
+    const c = Sky.clouds[ci];
     const cw = w + 340;
     const cx = ((c.x * cw + time * c.speed) % cw) - 170;
     const cy = c.y * h;
@@ -151,7 +165,7 @@ function drawSky(ctx, w, h, sky, time) {
   ctx.restore();
 
   // پرنده‌ها
-  if (sky.night < 0.7) {
+  if (!lite && sky.night < 0.7) {
     ctx.save();
     ctx.strokeStyle = `rgba(36,62,61,${0.26 * (1 - sky.night)})`;
     ctx.lineWidth = 1.5;
@@ -210,10 +224,16 @@ function drawLightingOverlay(ctx, w, h, sky) {
   }
 }
 
+let _vignetteKey = '';
+let _vignetteGrad = null;
 function drawVignette(ctx, w, h) {
-  const g = ctx.createRadialGradient(w / 2, h * 0.48, Math.min(w, h) * 0.35, w / 2, h * 0.48, Math.max(w, h) * 0.78);
-  g.addColorStop(0, 'rgba(10,30,25,0)');
-  g.addColorStop(1, 'rgba(10,30,25,.18)');
-  ctx.fillStyle = g;
+  const key = w + '×' + h;
+  if (key !== _vignetteKey || !_vignetteGrad) {
+    _vignetteGrad = ctx.createRadialGradient(w / 2, h * 0.48, Math.min(w, h) * 0.35, w / 2, h * 0.48, Math.max(w, h) * 0.78);
+    _vignetteGrad.addColorStop(0, 'rgba(10,30,25,0)');
+    _vignetteGrad.addColorStop(1, 'rgba(10,30,25,.18)');
+    _vignetteKey = key;
+  }
+  ctx.fillStyle = _vignetteGrad;
   ctx.fillRect(0, 0, w, h);
 }

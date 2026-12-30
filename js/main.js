@@ -6,6 +6,7 @@
 let lastTs = 0;
 let uiAccumulator = 1;
 let saveSoonTimer = 0;
+let saveAccum = 0;
 let lastNonZeroSpeed = 1;
 let spaceHeld = false;
 let gesture = null;
@@ -92,6 +93,19 @@ function toggleSound() {
 function zoomBy(factor) {
   zoomAt(factor, View.w / 2, View.h / 2);
   Sound.play('click');
+}
+
+/* ---------- حالت بهینه (روان‌سازی بازی) ---------- */
+function toggleOptimize() {
+  if (typeof Perf === 'undefined') return;
+  const lite = Perf.toggle();
+  Sound.unlock();
+  Sound.play('click');
+  if (lite) {
+    toast('حالت بهینه روشن شد: گرافیک سبک‌تر، افکت کمتر و بازی روان‌تر.', 'success', 'gauge', 3000);
+  } else {
+    toast('حالت بهینه خاموش شد: گرافیک کامل با همه‌ی جزئیات.', 'info', 'gauge', 2600);
+  }
 }
 
 /* ---------- رخدادهای موتور ---------- */
@@ -538,11 +552,29 @@ function onBlurCancel() {
     spaceHeld = false;
     if (!(gesture && gesture.mode === 'pan')) document.body.classList.remove('panning');
   }
-  if (gesture && (gesture.mode === 'road' || gesture.mode === 'bulldoze')) saveGame();
   activePointers.clear();
   pinch = null;
   gesture = null;
   document.body.classList.remove('panning');
+  // با رفتن فوکوس (سوییچ اپ، قفل گوشی و…) وضعیت را ذخیره کن
+  if (state) saveGame();
+}
+
+/* ---------- ذخیره‌ی خودکار مطمئن (دسکتاپ و گوشی) ---------- */
+function setupAutosave() {
+  const flush = () => { if (state) saveGame(); };
+  // رویدادهای استاندارد بستن/ترک صفحه؛ pagehide روی موبایل مطمئن‌تر از beforeunload است
+  window.addEventListener('beforeunload', flush);
+  window.addEventListener('pagehide', flush);
+  window.addEventListener('freeze', flush);
+  // وقتی تب/برنامه به پس‌زمینه می‌رود (سوییچ اپ روی گوشی، قفل شدن صفحه، بستن تب)
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden') {
+      flush();
+    } else {
+      lastTs = 0; // بعد از برگشت، پرش زمانی نداشته باشیم
+    }
+  });
 }
 
 /* ---------- کیبورد ---------- */
@@ -594,6 +626,8 @@ function onKeyDown(e) {
       e.preventDefault(); togglePause(); break;
     case 'KeyM':
       e.preventDefault(); Sound.unlock(); toggleSound(); break;
+    case 'KeyO':
+      e.preventDefault(); toggleOptimize(); break;
     case 'KeyF':
     case 'Home':
       e.preventDefault(); fitCamera(); Sound.play('click'); break;
@@ -647,7 +681,10 @@ function setupInput(canvas) {
   window.addEventListener('keydown', onKeyDown);
   window.addEventListener('keyup', onKeyUp);
   window.addEventListener('blur', onBlurCancel);
-  window.addEventListener('beforeunload', () => { if (state) saveGame(); });
+  // جلوگیری از بزرگ‌نمایی دوضربه‌ای/اشاره‌ای صفحه روی iOS
+  document.addEventListener('gesturestart', e => e.preventDefault());
+  document.addEventListener('gesturechange', e => e.preventDefault());
+  canvas.addEventListener('dblclick', e => e.preventDefault());
 }
 
 /* ---------- حلقه‌ی اصلی ---------- */
@@ -658,6 +695,7 @@ function frame(ts) {
   let rawDt = (ts - lastTs) / 1000;
   lastTs = ts;
   if (!isFinite(rawDt) || rawDt < 0) rawDt = 0;
+  Perf.noteFrame(rawDt * 1000); // پایش لگ برای روشن کردن خودکار حالت بهینه
   const dt = Math.min(rawDt, 0.05);
 
   // گذر زمان بازی
@@ -675,16 +713,42 @@ function frame(ts) {
   refreshHover();
   drawScene();
 
+  // ذخیره‌ی خودکار دوره‌ای (حتی اگر کاربر هیچ اقدامی نکند و صفحه ناگهانی بسته شود)
+  saveAccum += rawDt;
+  if (saveAccum >= 6) {
+    saveAccum = 0;
+    saveGame();
+  }
+
   uiAccumulator += dt;
-  if (uiAccumulator >= 0.14) {
+  const uiStep = Perf.lite ? 0.24 : 0.14;
+  if (uiAccumulator >= uiStep) {
     uiAccumulator = 0;
     updateAllUI();
   }
 }
 
+/* ---------- نکته‌ی یک‌بار در هر نشست برای کاربران گوشی ---------- */
+function showMobileTipOnce() {
+  try {
+    if (sessionStorage.getItem('shahr_saz_mobile_tip') === '1') return;
+    sessionStorage.setItem('shahr_saz_mobile_tip', '1');
+  } catch (err) { /* ignore */ }
+  toast('حالت گوشی فعال شد: یک انگشت برای ساخت و کشیدن، دو انگشت برای جابه‌جایی و بزرگ‌نمایی.', 'info', 'hand', 4600);
+}
+
 /* ---------- راه‌اندازی ---------- */
 function boot() {
   const canvas = document.getElementById('game');
+
+  // متن راهنمای شروع متناسب با ورودی لمسی
+  if (typeof Device !== 'undefined' && Device.isTouch) {
+    const ct = document.getElementById('coachTitle');
+    const cp = document.getElementById('coachText');
+    if (ct) ct.textContent = 'به تپه‌سبز خوش آمدی!';
+    if (cp) cp.textContent = 'از نوار پایین «جاده» را بردار و با یک انگشت روی زمین بکش تا خیابان ساخته شود؛ بعد روی یک کاشی خالی ضربه بزن و خانه یا فروشگاه بساز. با دو انگشت نقشه را جابه‌جا و بزرگ‌نمایی کن.';
+  }
+
   initRenderer(canvas);
 
   let loaded = false;
@@ -698,11 +762,19 @@ function boot() {
   registerEngineEvents();
   initUI();
   setupInput(canvas);
+  setupAutosave();
   fitCamera();
   updateAllUI(true);
 
   if (loaded) {
     toast('به تپه‌سبز برگشتی! شهرت همان‌جاست.', 'info', 'spark', 2700);
+  }
+  // نکته‌ی لمسی فقط وقتی نمایش داده می‌شود که راهنمای اولیه بسته شده باشد
+  // (در شروع بازی، خود راهنما حرکت‌های لمسی را توضیح می‌دهد)
+  if (typeof Device !== 'undefined' && Device.isMobile) {
+    setTimeout(() => {
+      if (state && state.coachDismissed) showMobileTipOnce();
+    }, loaded ? 900 : 450);
   }
 
   requestAnimationFrame(frame);

@@ -4,6 +4,8 @@
    شهرساز | تپه‌سبز — موتور شبیه‌سازی شهر
    ============================================================ */
 let state = null;
+// هر بار که چیدمان ساختمان‌ها/درخت‌ها عوض شود زیاد می‌شود تا فهرست عمق‌محور صحنه بازسازی شود
+let sceneVersion = 0;
 
 /* رخدادهایی که لایه رابط کاربری به آن‌ها گوش می‌دهد */
 const engineEvents = {
@@ -125,6 +127,7 @@ function newGame(seedOverride) {
   computeStats();
   state.lastNet = state.stats.net;
   state.coachDismissed = false;
+  sceneVersion++;
   saveGame();
   return state;
 }
@@ -201,6 +204,7 @@ function loadGame() {
     };
     computeStats();
     state.lastNet = state.stats.net;
+    sceneVersion++;
     return true;
   } catch (err) {
     return false;
@@ -433,6 +437,7 @@ function buildAt(type, x, y, opts = {}) {
   const b = makeBuilding(type, x, y, { age: 0, anim: 0 });
   t.b = b;
   t.tree = 0;
+  sceneVersion++;
 
   computeStats();
   emitEngine('build', { type, x, y, b, cost: def.cost });
@@ -449,6 +454,7 @@ function bulldozeAt(x, y, opts = {}) {
   const refund = Math.round(b.invested * REFUND_RATE);
   state.money += refund;
   t.b = null;
+  sceneVersion++;
   if (state.selected && state.selected.x === x && state.selected.y === y) state.selected = null;
 
   let st = computeStats();
@@ -495,6 +501,7 @@ function tryUpgrades() {
     b.flash = 1;
     upgraded.push(b);
   }
+  if (upgraded.length) sceneVersion++;
   return upgraded;
 }
 

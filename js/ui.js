@@ -18,7 +18,7 @@ const UI_IDS = [
   'game', 'moneyStat', 'statMoney', 'statNet', 'popStat', 'statPop', 'statCap',
   'happyStat', 'statHappy', 'statMood', 'powerStat', 'statPower', 'statPowerCap', 'powerBar',
   'waterStat', 'statWater', 'statWaterCap', 'waterBar', 'dayIcon', 'dayLabel', 'clockLabel',
-  'soundBtn', 'helpBtn', 'resetBtn', 'mobileGoal', 'mgTitle', 'mgDesc', 'mgProgress',
+  'perfBtn', 'soundBtn', 'helpBtn', 'resetBtn', 'mobileGoal', 'mgTitle', 'mgDesc', 'mgProgress',
   'objectivesPanel', 'goalCount', 'objectivesToggle', 'objectivesBody',
   'pulsePanel', 'pulseContent', 'pulseSub', 'pulseMood', 'pulseNet', 'pulseNetSub',
   'pulseJobs', 'pulseJobsSub', 'pulseGreenVal', 'pulseGreenBar', 'pulsePollVal', 'pulsePollBar', 'pulseNote',
@@ -85,6 +85,7 @@ function initUI() {
     });
   });
 
+  UI.dom.perfBtn.addEventListener('click', () => { toggleOptimize(); });
   UI.dom.soundBtn.addEventListener('click', () => { toggleSound(); });
   UI.dom.helpBtn.addEventListener('click', () => { Sound.play('click'); openHelpModal(); });
   UI.dom.resetBtn.addEventListener('click', () => { Sound.play('click'); openNewGameModal(); });
@@ -124,6 +125,21 @@ function initUI() {
     if (action === 'demolish') demolishSelected();
     else if (action === 'deselect') clearSelection();
   });
+
+  updatePerfUI();
+}
+
+/* ---------- دکمه‌ی بهینه‌سازی ---------- */
+function updatePerfUI() {
+  const btn = UI.dom.perfBtn;
+  if (!btn) return;
+  const on = !!(typeof Perf !== 'undefined' && Perf.lite);
+  btn.classList.toggle('on', on);
+  btn.setAttribute('aria-pressed', on ? 'true' : 'false');
+  btn.title = on
+    ? 'حالت بهینه روشن است — برای گرافیک کامل کلیک کن'
+    : 'بهینه‌سازی: روشن کردن حالت روان و سبک';
+  btn.setAttribute('aria-label', on ? 'حالت بهینه روشن است' : 'بهینه‌سازی بازی');
 }
 
 function buildDockTools() {
@@ -167,7 +183,7 @@ function updateDock() {
   document.body.dataset.tool = state.tool;
   UI.dom.dockToolIcon.innerHTML = svgUse(cur.icon);
   UI.dom.toolName.textContent = cur.name;
-  UI.dom.toolDesc.textContent = cur.hint;
+  UI.dom.toolDesc.textContent = (typeof Device !== 'undefined' && Device.isTouch && cur.touchHint) ? cur.touchHint : cur.hint;
   UI.speedBtns.forEach(btn => btn.classList.toggle('active', Number(btn.dataset.speed) === state.speed));
 }
 
@@ -549,7 +565,8 @@ function openHelpModal() {
     ['house', 'ساخت‌وساز', 'خانه، فروشگاه، کارگاه، پارک، مدرسه، نیروگاه و برج آب را از نوار پایین انتخاب کن و روی کاشی مناسب کلیک کن.'],
     ['coin', 'اقتصاد روزانه', 'هر روز درآمد و هزینه‌ها حساب می‌شود. فروشگاه و کارگاه با نیروی کار کافی درآمد می‌سازند و خانه‌ها جمعیت را بالا می‌برند.'],
     ['spark', 'نوسازی ساختمان‌ها', 'ساختمان‌ها با گذر روزها و فراهم بودن جاده، برق و آب، فضای سبز و شادکامی، خودشان بزرگ‌تر و مدرن‌تر می‌شوند.'],
-    ['drop', 'برق، آب و آلودگی', 'نیروگاه برق و برج آب، آب شهر را تأمین می‌کنند. کارگاه و نیروگاه آلودگی می‌سازند؛ آن‌ها را از خانه‌ها دور بساز.']
+    ['drop', 'برق، آب و آلودگی', 'نیروگاه برق و برج آب، آب شهر را تأمین می‌کنند. کارگاه و نیروگاه آلودگی می‌سازند؛ آن‌ها را از خانه‌ها دور بساز.'],
+    ['gauge', 'گوشی و حالت بهینه', 'اگر با گوشی وارد شوی، بازی خودکار حالت لمسی و سبک را فعال می‌کند: یک انگشت برای ساخت و کشیدن، دو انگشت برای جابه‌جایی و بزرگ‌نمایی. با دکمه‌ی سرعت‌سنجِ بالا (یا کلید O) هر وقت خواستی حالت بهینه را دستی روشن یا خاموش کن.']
   ];
   const helpHtml =
     `<div class="modal-kicker">${svgUse('spark')} راهنمای شهرساز</div>` +
@@ -561,7 +578,7 @@ function openHelpModal() {
     `<div class="help-keys">` +
       `<span><kbd>H</kbd> دست</span><span><kbd>R</kbd> جاده</span><span><kbd>۱</kbd> تا <kbd>۷</kbd> ساختمان‌ها</span>` +
       `<span><kbd>X</kbd> تخریب</span><span><kbd>Space</kbd> جابه‌جایی موقت</span><span><kbd>P</kbd> توقف / ادامه</span>` +
-      `<span><kbd>F</kbd> نمای کلی</span><span><kbd>+</kbd> / <kbd>−</kbd> بزرگ‌نمایی</span><span><kbd>Esc</kbd> لغو</span>` +
+      `<span><kbd>O</kbd> حالت بهینه</span><span><kbd>F</kbd> نمای کلی</span><span><kbd>+</kbd> / <kbd>−</kbd> بزرگ‌نمایی</span><span><kbd>Esc</kbd> لغو</span>` +
     `</div>` +
     `<div class="modal-actions"><button type="button" class="btn btn-primary" data-modal-close>${svgUse('check')} بزن بریم!</button></div>`;
   openModal(helpHtml);
