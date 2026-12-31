@@ -57,6 +57,9 @@ function drawTileGround(ctx, x, y, t, time) {
   strokeLine(ctx, cx - HW, cy, cx, cy + HH, 'rgba(25,65,40,.10)', 0.9);
   strokeLine(ctx, cx + HW, cy, cx, cy + HH, 'rgba(25,65,40,.10)', 0.9);
 
+  // نشانه‌ی ذخایر زیرزمینی روی چمن
+  if (t.dep) drawDepositDecal(ctx, cx, cy, t.dep, x, y);
+
   // علف‌ها و گل‌های کوچک
   if (!t.b && !t.tree) {
     const r = hash2(x, y, 37);
@@ -77,6 +80,48 @@ function drawTileGround(ctx, x, y, t, time) {
         if (r > 0.42) strokeLine(ctx, fx + 4.2, fy + 2.8, fx + 4.8, fy + 0.2, 'rgba(47,103,57,.28)', 0.95);
       }
     }
+  }
+}
+
+/* نشانه‌ی تصویری ذخایر زیرزمینی (آب، نفت، زغال، آهن) روی کاشی چمن */
+function drawDepositDecal(ctx, cx, cy, dep, x, y) {
+  if (dep === 'groundwater') {
+    for (let i = 0; i < 3; i++) {
+      const a = hash2(x + i, y, 311 + i);
+      const dx = (a - 0.5) * HW * 0.9, dy = (hash2(x, y + i, 317 + i) - 0.5) * HH * 0.8;
+      ctx.save();
+      ctx.globalAlpha = 0.5;
+      fillEllipse(ctx, cx + dx, cy + dy, 5.2, 2.7, 'rgba(72,150,192,.35)');
+      ctx.strokeStyle = 'rgba(225,246,255,.72)';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.ellipse(cx + dx, cy + dy, 4.2, 2.1, 0, 0, TAU);
+      ctx.stroke();
+      ctx.restore();
+    }
+  } else if (dep === 'oil') {
+    for (let i = 0; i < 4; i++) {
+      const dx = (hash2(x + i * 3, y, 331) - 0.5) * HW * 0.9;
+      const dy = (hash2(x, y + i * 5, 337) - 0.5) * HH * 0.8;
+      fillEllipse(ctx, cx + dx, cy + dy, 5.4 - i * 0.6, 2.6 - i * 0.25, 'rgba(28,31,36,.7)');
+      fillEllipse(ctx, cx + dx - 1.2, cy + dy - 0.6, 1.8, 0.7, 'rgba(150,166,180,.4)');
+    }
+  } else if (dep === 'coal') {
+    for (let i = 0; i < 4; i++) {
+      const dx = (hash2(x + i * 7, y, 347) - 0.5) * HW * 0.85;
+      const dy = (hash2(x, y + i * 3, 353) - 0.5) * HH * 0.75;
+      poly(ctx, [[cx + dx - 3.2, cy + dy + 1.6], [cx + dx - 1.2, cy + dy - 2.6], [cx + dx + 2.2, cy + dy - 1.6], [cx + dx + 3.4, cy + dy + 1.8]], '#2c2e34', 'rgba(10,12,14,.45)', 0.8);
+      strokeLine(ctx, cx + dx - 1, cy + dy - 2.2, cx + dx + 0.5, cy + dy - 0.8, 'rgba(142,149,158,.55)', 0.9);
+    }
+  } else if (dep === 'iron') {
+    for (let i = 0; i < 4; i++) {
+      const dx = (hash2(x + i * 5, y, 359) - 0.5) * HW * 0.85;
+      const dy = (hash2(x, y + i * 6, 367) - 0.5) * HH * 0.75;
+      poly(ctx, [[cx + dx - 3.6, cy + dy + 1.7], [cx + dx - 1.4, cy + dy - 2.8], [cx + dx + 2.6, cy + dy - 1.9], [cx + dx + 3.7, cy + dy + 1.9]], '#a7613f', 'rgba(74,38,24,.45)', 0.8);
+      fillEllipse(ctx, cx + dx - 0.4, cy + dy - 1.1, 1.3, 0.6, 'rgba(242,176,130,.55)');
+    }
+  } else if (dep === 'oil' || dep === 'gas') {
+    fillEllipse(ctx, cx, cy, 7, 3, 'rgba(40,42,48,.4)');
   }
 }
 
@@ -188,9 +233,259 @@ function roadIsolated(ctx, cx, cy, s, fill) {
   poly(ctx, [roadUV(cx, cy, -h, -h), roadUV(cx, cy, h, -h), roadUV(cx, cy, h, 0), roadUV(cx, cy, -h, 0)], 'rgba(255,255,255,.055)');
 }
 
+/* نقطه‌ی مختصات کاشی روی بازوی جهت (dx,dy) در فاصله‌ی t از مرکز و انحراف off از محور */
+function armUV(cx, cy, dx, dy, t, off = 0) {
+  if (dx === 1) return roadUV(cx, cy, t, off);
+  if (dx === -1) return roadUV(cx, cy, -t, off);
+  if (dy === 1) return roadUV(cx, cy, off, t);
+  return roadUV(cx, cy, off, -t);
+}
+
+/* ---------- جهت یک‌طرفه‌ی کوچه‌ها: به سمت نزدیک‌ترین خیابان غیرکوچه ---------- */
+let _alleyCache = { key: '', map: null };
+function alleyDirMap() {
+  const key = N + '|' + (state ? state.seed : 0) + '|' + roadVersion;
+  if (_alleyCache.key === key && _alleyCache.map) return _alleyCache.map;
+  const map = new Map();
+  if (typeof state === 'undefined' || !state || !state.grid) { _alleyCache = { key, map }; return map; }
+  const dist = new Int16Array(N * N); dist.fill(-1);
+  const qx = [], qy = [];
+  const isAlleyAt = (x, y) => {
+    if (!inMap(x, y)) return false;
+    const b = state.grid[idx(x, y)].b;
+    return !!(b && b.type === 'alley');
+  };
+  for (let y = 0; y < N; y++) {
+    for (let x = 0; x < N; x++) {
+      const b = state.grid[idx(x, y)].b;
+      if (!b || !isRoadType(b.type) || b.type === 'alley') continue;
+      dist[idx(x, y)] = 0;
+      qx.push(x); qy.push(y);
+    }
+  }
+  const dirs = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+  let head = 0;
+  while (head < qx.length) {
+    const x = qx[head], y = qy[head]; head++;
+    const d0 = dist[idx(x, y)];
+    for (const [dx, dy] of dirs) {
+      const nx = x + dx, ny = y + dy;
+      if (!inMap(nx, ny)) continue;
+      const ni = idx(nx, ny);
+      if (dist[ni] !== -1) continue;
+      const nb = state.grid[ni].b;
+      if (!nb || !isRoadType(nb.type)) continue;
+      dist[ni] = d0 + 1;
+      if (nb.type === 'alley') map.set(nx + ',' + ny, [-dx, -dy]);
+      qx.push(nx); qy.push(ny);
+    }
+  }
+  _alleyCache = { key, map };
+  return map;
+}
+function alleyFlowDir(x, y) {
+  const map = alleyDirMap();
+  return map.get(x + ',' + y) || [1, 0];
+}
+
+/* ---------- خیابان سبز (حاشیه‌ی چمن و گل) ---------- */
+function drawGreenShape(ctx, x, y, dirs) {
+  const p = cellWorld(x, y);
+  const cx = p.x, cy = p.y;
+  const T = [cx, cy - HH], R = [cx + HW, cy], B = [cx, cy + HH], L = [cx - HW, cy];
+  // کف سبز با جدول
+  poly(ctx, [T, R, B, L], '#8fc97f', 'rgba(60,96,54,.35)', 1);
+  strokeLine(ctx, T[0], T[1], L[0], L[1], 'rgba(255,255,255,.45)', 1);
+  strokeLine(ctx, T[0], T[1], R[0], R[1], 'rgba(255,255,255,.26)', 0.9);
+  const hb = hash2(x, y, 441);
+  fillCircle(ctx, cx - HW * 0.58, cy - HH * 0.18, 2.2, hb > 0.5 ? '#5fa763' : '#6bb46c');
+  fillCircle(ctx, cx + HW * 0.56, cy + HH * 0.2, 2.0, hb > 0.7 ? '#fff1b8' : '#5fa763');
+  if (!dirs || !dirs.length) {
+    roadIsolated(ctx, cx, cy, 0.62, '#454b53');
+    return;
+  }
+  const W = 0.29;
+  roadSurface(ctx, cx, cy, dirs, W, 0.035, '#cec6b3', '#454b53');
+  roadTopHighlight(ctx, cx, cy, W, 'rgba(255,255,255,.055)');
+  for (const [dx, dy] of dirs) {
+    // خط‌کشی وسط
+    const p0 = armUV(cx, cy, dx, dy, 0.2, 0), p1 = armUV(cx, cy, dx, dy, 0.46, 0);
+    strokeLine(ctx, p0[0], p0[1], p1[0], p1[1], 'rgba(248,224,157,.62)', 1.35, [3.2, 3.4]);
+    // بوته و گل روی حاشیه‌ی سبز دو طرف
+    for (const off of [-0.39, 0.39]) {
+      const q = armUV(cx, cy, dx, dy, 0.3, off);
+      const kind = hash2(x + dx * 3, y + dy * 5, off > 0 ? 451 : 457);
+      fillCircle(ctx, q[0], q[1], 2.6, kind > 0.5 ? '#5aa362' : '#69b270');
+      fillCircle(ctx, q[0] - 0.7, q[1] - 0.8, 1.4, '#8ed08a');
+      if (kind > 0.62) fillCircle(ctx, q[0] + 2.4, q[1] + 0.9, 1.25, kind > 0.82 ? '#ffd3de' : '#fff0b5');
+    }
+  }
+  strokeLine(ctx, L[0], L[1], B[0], B[1], 'rgba(40,35,30,.18)', 1.2);
+  strokeLine(ctx, B[0], B[1], R[0], R[1], 'rgba(40,35,30,.22)', 1.2);
+}
+
+/* ---------- کوچه‌ی یک‌طرفه‌ی تک‌لاین با فلش جهت ---------- */
+function drawAlleyShape(ctx, x, y, dirs) {
+  const p = cellWorld(x, y);
+  const cx = p.x, cy = p.y;
+  const T = [cx, cy - HH], R = [cx + HW, cy], B = [cx, cy + HH], L = [cx - HW, cy];
+  poly(ctx, [T, R, B, L], '#d7d0c0', 'rgba(80,68,52,.28)', 1);
+  strokeLine(ctx, T[0], T[1], L[0], L[1], 'rgba(255,255,255,.5)', 1);
+  if (!dirs || !dirs.length) {
+    roadIsolated(ctx, cx, cy, 0.48, '#454a52');
+    return;
+  }
+  const W = 0.185;
+  roadSurface(ctx, cx, cy, dirs, W, 0.028, '#c8c0ae', '#444a52');
+  roadTopHighlight(ctx, cx, cy, W, 'rgba(255,255,255,.05)');
+  // فلش جهت عبور (سمت نزدیک‌ترین خیابان اصلی)
+  const fd = alleyFlowDir(x, y);
+  const a0 = armUV(cx, cy, fd[0], fd[1], -0.11, 0), a1 = armUV(cx, cy, fd[0], fd[1], 0.13, 0);
+  strokeLine(ctx, a0[0], a0[1], a1[0], a1[1], 'rgba(255,244,214,.72)', 1.7);
+  const hl = armUV(cx, cy, fd[0], fd[1], 0.045, 0.065), hr = armUV(cx, cy, fd[0], fd[1], 0.045, -0.065);
+  strokeLine(ctx, hl[0], hl[1], a1[0], a1[1], 'rgba(255,244,214,.72)', 1.7);
+  strokeLine(ctx, hr[0], hr[1], a1[0], a1[1], 'rgba(255,244,214,.72)', 1.7);
+  strokeLine(ctx, L[0], L[1], B[0], B[1], 'rgba(40,35,30,.18)', 1.1);
+  strokeLine(ctx, B[0], B[1], R[0], R[1], 'rgba(40,35,30,.2)', 1.1);
+}
+
+/* ---------- اتوبان: چهارخطه‌ی سریع، خط زرد دوبل وسط و خط‌چین سفید ---------- */
+function drawHighwayShape(ctx, x, y, dirs) {
+  const p = cellWorld(x, y);
+  const cx = p.x, cy = p.y;
+  const T = [cx, cy - HH], R = [cx + HW, cy], B = [cx, cy + HH], L = [cx - HW, cy];
+  poly(ctx, [T, R, B, L], '#c9c3b4', 'rgba(70,62,50,.3)', 1);
+  strokeLine(ctx, T[0], T[1], L[0], L[1], 'rgba(255,255,255,.45)', 1);
+  if (!dirs || !dirs.length) {
+    roadIsolated(ctx, cx, cy, 0.84, '#3c424a');
+    return;
+  }
+  const W = 0.44;
+  roadSurface(ctx, cx, cy, dirs, W, 0.035, '#bdb6a6', '#3e444c');
+  roadTopHighlight(ctx, cx, cy, W, 'rgba(255,255,255,.055)');
+  const hasX = dirs.some(d => d[0] !== 0), hasY = dirs.some(d => d[1] !== 0);
+  for (const [dx, dy] of dirs) {
+    // خط زرد دوبل وسط
+    for (const off of [-0.03, 0.03]) {
+      const p0 = armUV(cx, cy, dx, dy, 0.02, off), p1 = armUV(cx, cy, dx, dy, 0.49, off);
+      strokeLine(ctx, p0[0], p0[1], p1[0], p1[1], 'rgba(250,212,112,.8)', 1.2);
+    }
+    // خط‌چین جداکننده‌ی خطوط در دو طرف
+    for (const off of [-0.235, 0.235]) {
+      const p0 = armUV(cx, cy, dx, dy, 0.14, off), p1 = armUV(cx, cy, dx, dy, 0.46, off);
+      strokeLine(ctx, p0[0], p0[1], p1[0], p1[1], 'rgba(255,255,255,.58)', 1.15, [4.2, 4]);
+    }
+  }
+  if (hasX && hasY) {
+    // صفحه‌ی تقاطع: خطوط راهنما در مرکز
+    ctx.save();
+    ctx.strokeStyle = 'rgba(250,212,112,.5)';
+    ctx.lineWidth = 1;
+    ctx.setLineDash([3, 3]);
+    ctx.beginPath();
+    ctx.ellipse(cx, cy, 9, 4.5, 0, 0, TAU);
+    ctx.stroke();
+    ctx.restore();
+  }
+  strokeLine(ctx, L[0], L[1], B[0], B[1], 'rgba(40,35,30,.2)', 1.2);
+  strokeLine(ctx, B[0], B[1], R[0], R[1], 'rgba(40,35,30,.24)', 1.2);
+}
+
+/* ---------- آزادراه: عریض‌ترین مسیر، دو خط در هر جهت با جداکننده‌ی بتنی ---------- */
+function drawFreewayShape(ctx, x, y, dirs) {
+  const p = cellWorld(x, y);
+  const cx = p.x, cy = p.y;
+  const T = [cx, cy - HH], R = [cx + HW, cy], B = [cx, cy + HH], L = [cx - HW, cy];
+  poly(ctx, [T, R, B, L], '#9a978b', 'rgba(50,48,42,.35)', 1);
+  strokeLine(ctx, T[0], T[1], L[0], L[1], 'rgba(255,255,255,.3)', 1);
+  if (!dirs || !dirs.length) {
+    roadIsolated(ctx, cx, cy, 0.92, '#333941');
+    roadRect(ctx, cx, cy, -0.05, -0.5, 0.05, 0.5, '#d6d1c3');
+    return;
+  }
+  const W = 0.47;
+  roadSurface(ctx, cx, cy, dirs, W, 0.012, '#77776f', '#343a42');
+  roadTopHighlight(ctx, cx, cy, W, 'rgba(255,255,255,.05)');
+  // جداکننده‌ی میانی بتنی
+  for (const [dx, dy] of dirs) {
+    const b0 = armUV(cx, cy, dx, dy, -0.02, 0.038), b1 = armUV(cx, cy, dx, dy, 0.5, 0.038);
+    const b2 = armUV(cx, cy, dx, dy, 0.5, -0.038), b3 = armUV(cx, cy, dx, dy, -0.02, -0.038);
+    poly(ctx, [b0, b1, b2, b3], '#d9d4c7', 'rgba(40,38,34,.35)', 0.7);
+    strokeLine(ctx, b0[0], b0[1], b1[0], b1[1], 'rgba(255,255,255,.65)', 1);
+    // خط‌چین جداکننده‌ی دو خط هر جهت
+    for (const off of [-0.26, 0.26]) {
+      const p0 = armUV(cx, cy, dx, dy, 0.12, off), p1 = armUV(cx, cy, dx, dy, 0.47, off);
+      strokeLine(ctx, p0[0], p0[1], p1[0], p1[1], 'rgba(255,255,255,.6)', 1.2, [5, 4.4]);
+    }
+  }
+  // صفحه‌ی مرکزی جداکننده
+  roadRect(ctx, cx, cy, -0.085, -0.085, 0.085, 0.085, '#d9d4c7');
+  roadRect(ctx, cx, cy, -0.05, -0.05, 0.05, 0.05, '#c5bfb0');
+  strokeLine(ctx, L[0], L[1], B[0], B[1], 'rgba(20,20,18,.25)', 1.3);
+  strokeLine(ctx, B[0], B[1], R[0], R[1], 'rgba(20,20,18,.3)', 1.3);
+}
+
+/* ---------- تزئینات مشترک آسفالت: لکه‌های سنگ، لوله‌ی آب/فاضلاب و کابل برق زیر آسفالت ---------- */
+function roadHalfWidth(type) {
+  switch (type) {
+    case 'green': return 0.29;
+    case 'alley': return 0.185;
+    case 'avenue': return AV_W;
+    case 'highway': return 0.44;
+    case 'freeway': return 0.47;
+    default: return 0.35;
+  }
+}
+
+function drawEmbeddedUtilities(ctx, cx, cy, dirs, half, x, y) {
+  const offA = Math.max(0.045, half - 0.045);
+  const offB = -offA;
+  for (const [dx, dy] of dirs) {
+    const t0 = 0.06, t1 = 0.47;
+    // لوله‌ی آب آبی و لوله‌ی فاضلاب مسی-خاکی
+    const w0 = armUV(cx, cy, dx, dy, t0, offA), w1 = armUV(cx, cy, dx, dy, t1, offA);
+    strokeLine(ctx, w0[0], w0[1], w1[0], w1[1], 'rgba(86,175,226,.52)', 1.15);
+    const s0 = armUV(cx, cy, dx, dy, t0, offB), s1 = armUV(cx, cy, dx, dy, t1, offB);
+    strokeLine(ctx, s0[0], s0[1], s1[0], s1[1], 'rgba(206,145,92,.5)', 1.15);
+    // کابل برق زیر آسفالت
+    const e0 = armUV(cx, cy, dx, dy, t0, 0), e1 = armUV(cx, cy, dx, dy, t1, 0);
+    strokeLine(ctx, e0[0], e0[1], e1[0], e1[1], 'rgba(250,210,96,.36)', 0.95, [2.2, 3.4]);
+    // شیر فلکه‌ی آبی و دریچه‌ی فاضلاب
+    const v = armUV(cx, cy, dx, dy, 0.4, offA);
+    fillCircle(ctx, v[0], v[1], 1.45, 'rgba(86,175,226,.85)');
+    fillCircle(ctx, v[0] - 0.3, v[1] - 0.3, 0.55, 'rgba(240,252,255,.8)');
+    const m = armUV(cx, cy, dx, dy, 0.4, offB);
+    fillEllipse(ctx, m[0], m[1], 2.1, 1.05, 'rgba(74,64,54,.55)');
+    fillEllipse(ctx, m[0], m[1], 1.15, 0.58, 'rgba(28,30,30,.7)');
+  }
+  // دریچه‌ی مرکزی کابل برق
+  const h = hash2(x, y, 479);
+  if (h > 0.35) {
+    fillEllipse(ctx, cx, cy, 3.2, 1.65, 'rgba(36,38,40,.5)');
+    fillEllipse(ctx, cx, cy, 2.1, 1.05, 'rgba(244,206,102,.6)');
+    fillEllipse(ctx, cx, cy, 1.15, 0.58, 'rgba(40,38,30,.7)');
+  }
+}
+
+function drawAsphaltSpeckle(ctx, cx, cy, half, x, y) {
+  ctx.save();
+  for (let i = 0; i < 7; i++) {
+    const u = (hash2(x + i * 3, y, 491 + i) - 0.5) * half * 1.6;
+    const v = (hash2(x, y + i * 7, 499 + i) - 0.5) * half * 1.6;
+    const q = roadUV(cx, cy, u, v);
+    const r = hash2(x + i, y + i, 503);
+    fillEllipse(ctx, q[0], q[1], 1.2 + r * 1.1, 0.55 + r * 0.4, i % 2 ? 'rgba(255,255,255,.08)' : 'rgba(0,0,0,.12)');
+  }
+  ctx.restore();
+}
+
 function drawRoadShape(ctx, x, y, dirs, type = 'road') {
   if (type === 'avenue') { drawAvenueShape(ctx, x, y, dirs); return; }
   if (type === 'roundabout') { drawRoundaboutShape(ctx, x, y, dirs); return; }
+  if (type === 'green') { drawGreenShape(ctx, x, y, dirs); return; }
+  if (type === 'alley') { drawAlleyShape(ctx, x, y, dirs); return; }
+  if (type === 'highway') { drawHighwayShape(ctx, x, y, dirs); return; }
+  if (type === 'freeway') { drawFreewayShape(ctx, x, y, dirs); return; }
   const p = cellWorld(x, y);
   const cx = p.x, cy = p.y;
   const T = [cx, cy - HH], R = [cx + HW, cy], B = [cx, cy + HH], L = [cx - HW, cy];
@@ -450,6 +745,22 @@ function drawStopBar(ctx, cx, cy, e0, e1) {
   strokeLine(ctx, sx - hx, sy - hy, sx + hx, sy + hy, 'rgba(255,255,255,.8)', 1.9);
 }
 
+/* خط عابر پیاده پیش از خط توقف چهارراه‌های چراغ‌دار */
+function drawCrosswalk(ctx, cx, cy, dx, dy, tt, half) {
+  const w = Math.max(0.095, half * 0.42);
+  const fwd = armUV(cx, cy, dx, dy, 0.03, 0);
+  const fx = fwd[0] - cx, fy = fwd[1] - cy;
+  for (let i = -2; i <= 2; i++) {
+    const off = (i / 2) * w * 0.82;
+    const a = armUV(cx, cy, dx, dy, tt - 0.035, off);
+    const b = armUV(cx, cy, dx, dy, tt + 0.035, off);
+    strokeLine(ctx, a[0], a[1], b[0], b[1], 'rgba(245,246,236,.74)', 1.35);
+  }
+  const p0 = armUV(cx, cy, dx, dy, tt, -w);
+  const p1 = armUV(cx, cy, dx, dy, tt, w);
+  strokeLine(ctx, p0[0], p0[1], p1[0], p1[1], 'rgba(245,246,236,.2)', 0.9);
+}
+
 function drawRoadTile(ctx, x, y) {
   const t = state.grid[idx(x, y)];
   const b = t && t.b;
@@ -457,15 +768,24 @@ function drawRoadTile(ctx, x, y) {
   const dirs = roadNeighbors(x, y);
   drawRoadShape(ctx, x, y, dirs, b.type);
 
-  // خط توقف برای بازوهایی که به چهارراه چراغ‌دار می‌رسند
+  const p = cellWorld(x, y);
+  const cx = p.x, cy = p.y;
+  const hw = roadHalfWidth(b.type);
+  if (b.type !== 'roundabout' && dirs && dirs.length) {
+    drawAsphaltSpeckle(ctx, cx, cy, hw, x, y);
+    drawEmbeddedUtilities(ctx, cx, cy, dirs, hw, x, y);
+  }
+
+  // خط توقف و خط عابر برای بازوهایی که به چهارراه چراغ‌دار می‌رسند
   if (b.type !== 'roundabout' && dirs.length) {
-    const p = cellWorld(x, y);
-    const cx = p.x, cy = p.y;
     const T = [cx, cy - HH], R = [cx + HW, cy], B = [cx, cy + HH], L = [cx - HW, cy];
     for (const [dx, dy] of dirs) {
       if (!isSignalJunction(x + dx, y + dy)) continue;
       const [e0, e1] = armEdgePair([dx, dy], T, R, B, L);
       drawStopBar(ctx, cx, cy, e0, e1);
+      if (b.type === 'road' || b.type === 'avenue' || b.type === 'green') {
+        drawCrosswalk(ctx, cx, cy, dx, dy, STOP_T - 0.1, hw);
+      }
     }
   }
   // پایه‌ی چراغ‌های راهنمایی (چراغ‌های روشن در لایه‌ی پویا رسم می‌شوند)

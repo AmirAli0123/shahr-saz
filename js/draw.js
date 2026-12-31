@@ -62,28 +62,58 @@ function drawRoadLayer(ctx) {
   }
 }
 
-/* هاله‌ی چراغ‌های روشن شبانه: فقط چند دایره‌ی شفاف (بدون گرادیان شعاعی پرهزینه) */
+/* ---------- هاله‌ی گرادیانی کش‌شده (یک‌بار ساخته می‌شود؛ ارزان‌تر از گرادیان شعاعی هر فریم) ---------- */
+const _glowSprites = new Map();
+function glowSprite(rgb) {
+  let cv = _glowSprites.get(rgb);
+  if (cv) return cv;
+  cv = document.createElement('canvas');
+  cv.width = 96; cv.height = 96;
+  const g = cv.getContext('2d');
+  const rad = g.createRadialGradient(48, 48, 0, 48, 48, 48);
+  rad.addColorStop(0, `rgba(${rgb},.92)`);
+  rad.addColorStop(0.18, `rgba(${rgb},.52)`);
+  rad.addColorStop(0.45, `rgba(${rgb},.2)`);
+  rad.addColorStop(0.72, `rgba(${rgb},.06)`);
+  rad.addColorStop(1, `rgba(${rgb},0)`);
+  g.fillStyle = rad;
+  g.fillRect(0, 0, 96, 96);
+  _glowSprites.set(rgb, cv);
+  return cv;
+}
+
+/* هاله‌ی چراغ‌های روشن شبانه: اسپرایت گرادیانی کش‌شده به‌جای دایره‌های تخت */
 function drawNightRoadLamps(ctx) {
   const c = View.cull;
   const lite = Perf.lite;
+  const warm = glowSprite('255,194,104');
+  const warmSoft = glowSprite('255,214,132');
   for (let y = 0; y < N; y++) {
     for (let x = 0; x < N; x++) {
       const px = (x - y) * HW, py = (x + y + 1) * HH;
-      if (c && (px < c.x0 - 52 || px > c.x1 + 52 || py < c.y0 - 52 || py > c.y1 + 52)) continue;
+      if (c && (px < c.x0 - 64 || px > c.x1 + 64 || py < c.y0 - 60 || py > c.y1 + 60)) continue;
       const b = state.grid[idx(x, y)].b;
       if (!b || !isRoadType(b.type)) continue;
       const h = hash2(x, y, 977);
-      const threshold = b.type === 'avenue' ? 0.6 : (b.type === 'roundabout' ? 0.5 : 0.27);
+      const type = b.type;
+      const threshold = type === 'avenue' ? 0.62 : (type === 'roundabout' ? 0.55 :
+        (type === 'highway' || type === 'freeway') ? 0.44 : (type === 'green' ? 0.38 : (type === 'alley' ? 0.22 : 0.3)));
       if (h > threshold) continue;
       const side = hash2(x, y, 983) > 0.5 ? 1 : -1;
-      const lx = px + side * (b.type === 'avenue' ? 20 : 16), ly = py - 3;
+      const off = type === 'avenue' ? 22 : ((type === 'highway' || type === 'freeway') ? 24 : (type === 'alley' ? 10 : 16));
+      const lx = px + side * off, ly = py - (type === 'alley' ? 2 : 3);
+      const k = type === 'alley' ? 0.72 : ((type === 'avenue' || type === 'highway' || type === 'freeway') ? 1.2 : 1);
       if (lite) {
-        fillCircle(ctx, lx, ly, 12, 'rgba(255,200,112,.14)');
-        fillCircle(ctx, lx, ly, 1.5, 'rgba(255,238,196,.9)');
+        fillCircle(ctx, lx, ly, 11 * k, 'rgba(255,200,112,.15)');
+        fillCircle(ctx, lx, ly, 1.5, 'rgba(255,238,196,.92)');
       } else {
-        fillCircle(ctx, lx, ly, 26, 'rgba(255,202,118,.09)');
-        fillCircle(ctx, lx, ly, 12, 'rgba(255,206,124,.16)');
-        fillCircle(ctx, lx, ly, 1.7, 'rgba(255,240,200,.94)');
+        const w = 88 * k, hh = 56 * k;
+        ctx.drawImage((x + y) % 3 === 0 ? warmSoft : warm, lx - w / 2, ly - hh / 2, w, hh);
+        // چشمه‌ی کوچک چراغ
+        fillEllipse(ctx, lx, ly, 2.2, 1.5, 'rgba(255,246,214,.96)');
+        // بازتاب عمودی کوتاه روی آسفالت
+        const grd = 0.1;
+        fillEllipse(ctx, lx, ly + 7 * k, 7 * k, 3.2 * k, `rgba(255,206,124,${grd})`);
       }
     }
   }
@@ -380,11 +410,13 @@ function drawScene() {
   WorldBake.drawGround(ctx);
   WorldBake.drawWaterSparkle(ctx, View.time);
   WorldBake.drawRoads(ctx);
+  if (typeof drawSewageOutfalls === 'function') drawSewageOutfalls(ctx);
   if (typeof Traffic !== 'undefined') drawTrafficLamps(ctx, Traffic.poles, Traffic.clock, Perf.lite);
   drawCars(ctx);
   drawRiverBoats(ctx);
   drawInfluence(ctx);
   drawSceneObjects(ctx, false);
+  if (typeof drawInfraPowerLines === 'function') drawInfraPowerLines(ctx);
   drawParticles(ctx);
   ctx.restore();
 

@@ -16,18 +16,23 @@ function drawHouse(ctx, b, cx, cy, opts = {}) {
   const doorCols = ['#3c887f', '#b25a45', '#4e6f95', '#7b5a3e', '#5d8c6e'];
 
   let f, h, wall, roof, accent;
+  // مدل هر خانه بر اساس seed متفاوت است: ارتفاع، مدل بام، پیش‌خوان، باغچه و جزئیات دیگر
+  const variant = (s >>> 5) % 4;
   if (lvl === 1) {
-    f = 0.305; h = 23;
+    f = variant === 3 ? 0.29 : 0.305;
+    h = 21 + ((s >>> 9) % 3) * 2;
     wall = wallOpts[Math.floor(sn * wallOpts.length) % wallOpts.length];
     roof = roofOpts[(s >>> 3) % roofOpts.length];
     accent = accents[(s >>> 7) % accents.length];
   } else if (lvl === 2) {
-    f = 0.33; h = 38;
+    f = 0.33;
+    h = 35 + ((s >>> 9) % 3) * 2.5;
     wall = wallOpts[(Math.floor(sn * 17) + 2) % wallOpts.length];
     roof = roofOpts[(s >>> 4) % roofOpts.length];
     accent = accents[(s >>> 9) % accents.length];
   } else {
-    f = 0.36; h = 62;
+    f = 0.36;
+    h = 57 + ((s >>> 9) % 3) * 3.5;
     wall = aptWalls[Math.floor(sn * aptWalls.length) % aptWalls.length];
     roof = shade(wall, -0.07);
     accent = accents[(s >>> 6) % accents.length];
@@ -80,22 +85,61 @@ function drawHouse(ctx, b, cx, cy, opts = {}) {
   const stepA = lerpPt(A, B, dT0 - 0.07), stepB = lerpPt(A, B, dT1 + 0.07);
   poly(ctx, [[stepA[0], stepA[1] + 0.5], [stepB[0], stepB[1] + 0.5], [stepB[0] + 2, stepB[1] + 2.8], [stepA[0] + 2, stepA[1] + 2.8]], '#d7ccba', 'rgba(50,40,30,.16)', 0.8);
 
+  // جزئیات مدل بر اساس variant: پیش‌خوان، حصار باغچه، بوته‌ها یا درخت کوچک
   if (lvl <= 2) {
-    // دودکش پشت بام
+    if (variant === 1) {
+      // سایبان راه‌راه بالای در
+      wallQuad(ctx, A, B, dT0 - 0.09, dT1 + 0.09, doorH + 0.8, doorH + 3.4, accent, 'rgba(40,28,18,.3)', 0.85);
+      wallQuad(ctx, A, B, dT0 - 0.09, dT0 + 0.04, doorH + 0.8, doorH + 3.4, shade(accent, 0.24), null, 0);
+      wallQuad(ctx, A, B, dT1 - 0.04, dT1 + 0.09, doorH + 0.8, doorH + 3.4, shade(accent, 0.24), null, 0);
+      const pL = lerpPt(A, B, dT0 - 0.05), pR = lerpPt(A, B, dT1 + 0.05);
+      strokeLine(ctx, pL[0], pL[1], pL[0], pL[1] - doorH - 0.8, shade(wall, -0.28), 1.5);
+      strokeLine(ctx, pR[0], pR[1], pR[0], pR[1] - doorH - 0.8, shade(wall, -0.28), 1.5);
+    } else if (variant === 2) {
+      // حصار چوبی کوتاه جلوی حیاط
+      for (let i = 0; i < 6; i++) {
+        const q = lerpPt([cx - g.rx * 0.9, cy + g.ry * 0.95], [cx + g.rx * 0.1, cy + g.ry * 0.95 + g.ry * 0.0], i / 5);
+        strokeLine(ctx, q[0], q[1], q[0], q[1] - 7, '#b99770', 1.3);
+      }
+      strokeLine(ctx, cx - g.rx * 0.9, cy + g.ry * 0.95 - 4.4, cx + g.rx * 0.1, cy + g.ry * 0.95 - 4.4, '#a5825d', 1.1);
+      fillCircle(ctx, cx - g.rx * 0.62, cy + g.ry * 0.9 - 8.4, 3.2, '#4e9a63');
+      fillCircle(ctx, cx - g.rx * 0.56, cy + g.ry * 0.9 - 10.4, 2.1, '#6cb97e');
+    } else if (variant === 3) {
+      // درخت کوچک حیاط گوشه‌ی خانه
+      const tx = cx + g.rx * 0.92, ty = cy + g.ry * 0.78;
+      strokeLine(ctx, tx, ty, tx, ty - 11, '#8a6748', 2.2);
+      fillCircle(ctx, tx, ty - 16, 6.4, '#4f9b66');
+      fillCircle(ctx, tx - 4.2, ty - 14, 4.4, '#66b27c');
+      fillCircle(ctx, tx + 3.8, ty - 18.4, 4.0, '#5da974');
+    }
+    // دودکش پشت بام (جای متغیر)
     const chPal = { left: '#b86a50', right: '#95513d', top: '#d48b6e' };
-    prism(ctx, cx + g.rx * 0.42, cy - h - 3, 0.078, 12 + lvl * 1.5, chPal, { edge: false, highlight: false });
-    // سقف شیب‌دار
-    const apex = pyramidRoof(ctx, g, lvl === 1 ? 22 : 20.5, roof, { overhang: lvl === 1 ? 3.1 : 3.3 });
-    // پنجره‌ی شیروانی کوچک
-    fillCircle(ctx, apex[0], apex[1] + (lvl === 1 ? 11 : 10), 2.6, shade(roof, -0.25));
-    fillCircle(ctx, apex[0], apex[1] + (lvl === 1 ? 11 : 10), 1.6, '#8fb9c8');
+    const chX = variant === 2 ? -g.rx * 0.4 : g.rx * 0.42;
+    if (variant !== 3 || lvl === 2) prism(ctx, cx + chX, cy - h - 3, 0.078, 12 + lvl * 1.5, chPal, { edge: false, highlight: false });
+    // سقف: شیب‌دار یا شیروانی بلندتر بسته به مدل
+    const roofH = lvl === 1 ? (variant === 3 ? 18 : (variant === 2 ? 26 : 22)) : (variant === 3 ? 17.5 : (variant === 1 ? 24 : 20.5));
+    const apex = pyramidRoof(ctx, g, roofH, roof, { overhang: lvl === 1 ? 3.1 : (variant === 3 ? 2.6 : 3.3) });
+    if (variant !== 3) {
+      // پنجره‌ی شیروانی کوچک (در مدل‌های شیروانی‌دار)
+      const dwx = variant === 1 ? -g.rx * 0.22 : 0;
+      const dwy = apex[1] + roofH * 0.5;
+      fillCircle(ctx, apex[0] + dwx, dwy, 2.6, shade(roof, -0.25));
+      fillCircle(ctx, apex[0] + dwx, dwy, 1.6, '#8fb9c8');
+    } else {
+      // مدل مدرن: پنل خورشیدی روی شیب بام
+      const sx = apex[0] + g.rx * 0.3, sy = apex[1] + roofH * 0.62;
+      poly(ctx, [[sx - 6, sy + 1.4], [sx + 4, sy - 2.4], [sx + 6.4, sy + 1.8], [sx - 3.6, sy + 5.6]], '#3d6e8c', 'rgba(230,240,244,.8)', 0.7);
+      strokeLine(ctx, sx - 1, sy - 0.4, sx + 1.6, sy + 3.8, 'rgba(231,238,240,.5)', 0.6);
+    }
     // تاج دودکش
-    ctx.save();
-    ctx.fillStyle = 'rgba(60,40,32,.35)';
-    ctx.beginPath();
-    ctx.ellipse(cx + g.rx * 0.42, cy - h - 15 - lvl * 1.5, 4.4, 2.1, 0, 0, TAU);
-    ctx.fill();
-    ctx.restore();
+    if (variant !== 3 || lvl === 2) {
+      ctx.save();
+      ctx.fillStyle = 'rgba(60,40,32,.35)';
+      ctx.beginPath();
+      ctx.ellipse(cx + chX, cy - h - 15 - lvl * 1.5, 4.4, 2.1, 0, 0, TAU);
+      ctx.fill();
+      ctx.restore();
+    }
   } else {
     // پشت‌بام آپارتمان
     drawApartmentRoof(ctx, g, cx, cy, h, wall, accent, s);

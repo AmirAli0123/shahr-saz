@@ -71,6 +71,7 @@ function generateTerrain(seed) {
         water,
         tree: 0,
         variant: Math.floor(rng() * 4),
+        dep: null,
         b: null
       };
     }
@@ -105,6 +106,43 @@ function generateTerrain(seed) {
     const t = grid[idx(x, y)];
     if (t && !t.water && !isStartTile(x, y)) t.tree = kind;
   });
+
+  // ذخایر زیرزمینی: خوشه‌هایی از آب زیرزمینی، نفت، زغال‌سنگ و سنگ آهن
+  // دور از محدوده‌ی آغازین و روی خشکی قرار می‌گیرند تا همه‌ی شهرها قابل توسعه باشند.
+  const depTypes = ['groundwater', 'oil', 'coal', 'iron'];
+  for (const depType of depTypes) {
+    let placed = 0;
+    let guard = 0;
+    while (placed < 2 && guard++ < 90) {
+      const cx = 1 + Math.floor(rng() * Math.max(1, N - 2));
+      const cy = 1 + Math.floor(rng() * Math.max(1, N - 2));
+      let ok = true;
+      for (let dy = -1; dy <= 1 && ok; dy++) {
+        for (let dx = -1; dx <= 1 && ok; dx++) {
+          const x = cx + dx, y = cy + dy;
+          if (!inMap(x, y)) { if (dx === 0 && dy === 0) ok = false; continue; }
+          const t = grid[idx(x, y)];
+          if (t.water || t.dep) ok = false;
+          if (Math.abs(x - sc.x) <= 4 && Math.abs(y - sc.y) <= 4) ok = false;
+          if (Math.abs(x - sc.x) + Math.abs(y - sc.y) < 6) ok = false;
+        }
+      }
+      if (!ok) continue;
+      const shape = [[0, 0], [1, 0], [0, 1], [-1, 0], [0, -1], [1, -1], [-1, 1]];
+      const n = 3 + Math.floor(rng() * 3);
+      const offset = Math.floor(rng() * 4);
+      for (let i = 0; i < n; i++) {
+        const [ox, oy] = shape[(i + offset) % shape.length];
+        const x = cx + ox, y = cy + oy;
+        if (!inMap(x, y) || isStartTile(x, y)) continue;
+        const t = grid[idx(x, y)];
+        if (t.water || t.dep || t.b) continue;
+        t.dep = depType;
+        t.tree = 0;
+      }
+      placed++;
+    }
+  }
 
   return grid;
 }
@@ -215,6 +253,7 @@ function loadGame() {
       if (!t || typeof t.water !== 'boolean' || typeof t.variant !== 'number') return false;
       if (!('tree' in t)) t.tree = 0;
       if (!('b' in t)) t.b = null;
+      if (!('dep' in t) || (t.dep && !DEPOSITS[t.dep])) t.dep = null;
       if (t.b) {
         if (!t.b.type || !DEFS[t.b.type] || t.b.type === 'hand' || t.b.type === 'bulldoze') return false;
         t.b.level = clamp(t.b.level || 1, 1, DEFS[t.b.type].maxLevel || 1);
@@ -278,7 +317,17 @@ function hasAdjacentRoad(x, y) {
     const nx = x + dx, ny = y + dy;
     if (!inMap(nx, ny)) continue;
     const b = state.grid[idx(nx, ny)].b;
-    if (b && isRoadType(b.type)) return true;
+    if (b && isRoadType(b.type) && roadAllowsBuilding(b.type)) return true;
+  }
+  return false;
+}
+
+function hasAdjacentWater(x, y) {
+  const dirs = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+  for (const [dx, dy] of dirs) {
+    const nx = x + dx, ny = y + dy;
+    if (inMap(nx, ny) && state.grid[idx(nx, ny)].water) return true;
+    // آب کاشیِ مجاور از طریق ذخیره‌ی زمین هم پوشش داده می‌شود ولی رودخانه/برکه ملاک است
   }
   return false;
 }
@@ -295,11 +344,12 @@ function roadNeighbors(x, y) {
   return list;
 }
 
-/* گره‌ی چهارراه/سه‌راه: کاشی جاده یا بلوار با حداقل سه همسایه‌ی جاده‌ای (میدان چراغ ندارد) */
+/* گره‌ی چهارراه/سه‌راه: خیابان، خیابان سبز یا بلوار با حداقل سه همسایه‌ی جاده‌ای
+   (میدان، کوچه، اتوبان و آزادراه چراغ راهنمایی ندارند) */
 function isSignalJunction(x, y) {
   if (!inMap(x, y)) return false;
   const b = state.grid[idx(x, y)].b;
-  if (!b || (b.type !== 'road' && b.type !== 'avenue')) return false;
+  if (!b || (b.type !== 'road' && b.type !== 'avenue' && b.type !== 'green')) return false;
   return roadNeighbors(x, y).length >= 3;
 }
 
@@ -321,7 +371,7 @@ function localAround(x, y, buildingsList) {
     if (b.type === 'park' && d2 <= pR) parks++;
     else if (b.type === 'school' && d2 <= sR) schools++;
     else if (b.type === 'factory' && d2 <= fR) factories++;
-    else if (b.type === 'power' && d2 <= eR) powers++;
+    else if ((b.type === 'power' || b.type === 'coal' || b.type === 'oil') && d2 <= eR) powers++;
     else if (b.type === 'mine' && d2 <= mR) mines++;
   }
   const amenity = Math.min(14, parks * 7) + Math.min(8, schools * 8);
@@ -340,13 +390,20 @@ function activeBuildings() {
 
 function computeStats() {
   if (!state) return null;
-  const counts = { house: 0, shop: 0, factory: 0, mine: 0, park: 0, school: 0, power: 0, water: 0, road: 0 };
+  const counts = {};
   const houses = [];
   const buildings = [];
-  let popCap = 0, jobs = 0, powerDemand = 0, waterDemand = 0, powerCap = 0, waterCap = 0;
+  const powerPlants = [];
+  const substations = [];
+  let popCap = 0, jobsRaw = 0, powerDemand = 0, waterDemand = 0, waterCap = 0;
+  let sewageCap = 0, garbageCap = 0, fireCap = 0, policeCap = 0, healthCap = 0;
   let upkeepExact = 0, disconnected = 0;
-  const revenuePotential = { shop: 0, factory: 0, mine: 0 };
+  const revenuePotential = { shop: 0, factory: 0, mine: 0, office: 0, resource: 0 };
   let connectedBuildings = 0, roadCount = 0;
+  let jobsFactory = 0, jobsShop = 0, jobsOther = 0;
+  let ironNeed = 0, ironSupply = 0, factoryCount = 0;
+  let coalNeed = 0, coalSupply = 0, oilNeed = 0, oilSupply = 0;
+  let coalPlants = 0, oilPlants = 0;
 
   for (let i = 0; i < state.grid.length; i++) {
     const b = state.grid[i].b;
@@ -364,24 +421,83 @@ function computeStats() {
     upkeepExact += levelValue(def.upkeep, lv);
     powerDemand += levelValue(def.power, lv);
     waterDemand += levelValue(def.water, lv);
-    if (def.powerCap) powerCap += def.powerCap;
     if (def.waterCap) waterCap += def.waterCap;
+    if (def.sewageCap) sewageCap += def.sewageCap;
+    if (def.garbageCap) garbageCap += def.garbageCap;
+    if (def.fireCap) fireCap += def.fireCap;
+    if (def.policeCap) policeCap += def.policeCap;
+    if (def.healthCap) healthCap += def.healthCap;
+    if (b.type === 'substation') substations.push(b);
 
     const connected = !def.requiresRoad || hasAdjacentRoad(b.x, b.y);
     if (connected) connectedBuildings++;
     if (def.requiresRoad && !connected) disconnected++;
     const connFactor = connected ? 1 : 0.45;
 
-    if (b.type === 'house') {
+    if (def.powerCap) {
+      powerPlants.push({ b, def, cap: def.powerCap, fuel: def.fuel || null, fuelNeed: def.fuelNeed || 0 });
+    }
+    if (def.fuel === 'coal' && def.fuelOut) coalSupply += levelValue(def.fuelOut, lv) * (connected ? 1 : 0.45);
+    if (def.fuel === 'oil' && def.fuelOut) oilSupply += levelValue(def.fuelOut, lv) * (connected ? 1 : 0.45);
+    if (def.fuel === 'coal') { coalPlants++; coalNeed += def.fuelNeed || 0; }
+    if (def.fuel === 'oil') { oilPlants++; oilNeed += def.fuelNeed || 0; }
+    if (def.oreOut) ironSupply += levelValue(def.oreOut, lv) * (connected ? 1 : 0.45);
+
+    if (isResidentialDef(def)) {
       popCap += levelValue(def.cap, lv);
       houses.push(b);
-    } else if (def.income) {
-      // هر کسب‌وکار درآمدزایی (فروشگاه، کارگاه، معدن و...) شغل و سود پایه دارد
-      jobs += levelValue(def.jobs, lv);
-      if (revenuePotential[b.type] === undefined) revenuePotential[b.type] = 0;
-      revenuePotential[b.type] += levelValue(def.income, lv) * connFactor;
+    }
+    if (def.income) {
+      // هر کسب‌وکار درآمدزایی شغل و سود پایه دارد
+      const j = levelValue(def.jobs, lv);
+      jobsRaw += j;
+      if (b.type === 'factory') { jobsFactory += j; factoryCount++; ironNeed += levelValue(def.ironNeed, lv) || lv; }
+      else if (b.type === 'shop' || b.type === 'mall') jobsShop += j;
+      else jobsOther += j;
+      const earn = levelValue(def.income, lv) * connFactor;
+      if (b.type === 'shop' || b.type === 'mall') revenuePotential.shop += earn;
+      else if (b.type === 'factory') revenuePotential.factory += earn;
+      else if (b.type === 'mine') revenuePotential.mine += earn;
+      else if (b.type === 'office') revenuePotential.office += earn;
+      else revenuePotential.resource += earn;
+    } else if (def.jobs) {
+      const j = levelValue(def.jobs, lv);
+      jobsRaw += j;
+      jobsOther += j;
     }
   }
+
+  // شبکه‌ی برق: نیروگاه‌ها، سوخت (زغال/نفت)، پست‌های برق و خطوط فشار قوی
+  const coalRatio = coalNeed > 0 ? clamp(coalSupply / coalNeed, 0, 1) : 1;
+  const oilRatio = oilNeed > 0 ? clamp(oilSupply / oilNeed, 0, 1) : 1;
+  const coalFactor = coalNeed > 0 ? 0.25 + 0.75 * coalRatio : 1;
+  const oilFactor = oilNeed > 0 ? 0.25 + 0.75 * oilRatio : 1;
+  const gridBonus = Math.min(0.30, 0.15 * substations.length);
+  const hasGrid = substations.length > 0;
+  let powerCap = 0;
+  for (const pl of powerPlants) {
+    let cap = pl.cap;
+    if (pl.fuel === 'coal') cap *= coalFactor;
+    else if (pl.fuel === 'oil') cap *= oilFactor;
+    if (hasGrid) {
+      let near = false;
+      for (const s of substations) {
+        const dx = s.x - pl.b.x, dy = s.y - pl.b.y;
+        if (dx * dx + dy * dy <= 81) { near = true; break; }
+      }
+      cap *= near ? 1 : 0.65;
+      cap *= (1 + gridBonus);
+    }
+    powerCap += cap;
+  }
+
+  // سنگ آهن: کارگاه‌ها بدون سنگ آهن تعطیل می‌شوند و فروشگاه‌ها هم کساد می‌شوند
+  const ironRatio = ironNeed > 0 ? clamp(ironSupply / ironNeed, 0, 1) : 1;
+  const ironIdle = ironNeed > 0 && ironRatio <= 0.15;
+  const factoryFactor = ironNeed <= 0 ? 1 : (ironIdle ? 0.08 : 0.4 + 0.6 * ironRatio);
+  const shopFactor = ironNeed <= 0 ? 1 : (ironIdle ? 0.6 : 0.75 + 0.25 * ironRatio);
+  const jobs = Math.max(0, Math.round(jobsOther + jobsFactory * factoryFactor + jobsShop * shopFactor));
+  const lostJobs = Math.max(0, Math.round(jobsRaw - jobs));
 
   const powerRatio = powerDemand > 0 ? Math.min(1, powerCap / powerDemand) : 1;
   const waterRatio = waterDemand > 0 ? Math.min(1, waterCap / waterDemand) : 1;
@@ -392,6 +508,35 @@ function computeStats() {
   const jobFill = jobs > 0 ? filledJobs / jobs : 1;
   const unemployment = workforce > 0 ? Math.max(0, 1 - filledJobs / workforce) : 0;
   const laborShortage = jobs > 0 ? Math.max(0, 1 - filledJobs / jobs) : 0;
+
+  // خدمات شهری: جمعیت کم (شهرک آغازین) از معافیت برخوردار است تا تعادل اولیه حفظ شود
+  const popNow = state.pop;
+  let garbageDemand = 0, fireDemand = 0, policeDemand = 0, healthDemand = 0, sewageDemand = 0;
+  let garbageRatio = 1, fireRatio = 1, policeRatio = 1, healthRatio = 1, sewageRatio = 1;
+  if (popNow > 36) {
+    garbageDemand = popNow * 0.2;
+    fireDemand = popNow * 0.1;
+    policeDemand = popNow * 0.1;
+    healthDemand = popNow * 0.1;
+    sewageDemand = popNow * 0.1;
+    garbageRatio = garbageDemand > 0 ? clamp(garbageCap / garbageDemand, 0, 1) : 1;
+    fireRatio = fireDemand > 0 ? clamp(fireCap / fireDemand, 0, 1) : 1;
+    policeRatio = policeDemand > 0 ? clamp(policeCap / policeDemand, 0, 1) : 1;
+    healthRatio = healthDemand > 0 ? clamp(healthCap / healthDemand, 0, 1) : 1;
+    sewageRatio = sewageDemand > 0 ? clamp(sewageCap / sewageDemand, 0, 1) : 1;
+  } else {
+    // برای نمایش در نبض شهر، نسبت‌ها حتی در شهرک کوچک محاسبه می‌شوند
+    const gd = popNow * 0.2, fd = popNow * 0.1, sd = popNow * 0.1;
+    garbageRatio = gd > 0 ? clamp(garbageCap / gd, 0, 1) : 1;
+    fireRatio = fd > 0 ? clamp(fireCap / fd, 0, 1) : 1;
+    policeRatio = fd > 0 ? clamp(policeCap / fd, 0, 1) : 1;
+    healthRatio = fd > 0 ? clamp(healthCap / fd, 0, 1) : 1;
+    sewageRatio = sd > 0 ? clamp(sewageCap / sd, 0, 1) : 1;
+  }
+  const serviceShortfall = popNow > 36
+    ? ((1 - garbageRatio) + (1 - fireRatio) + (1 - policeRatio) + (1 - healthRatio)) / 4
+    : 0;
+  const sewageShortfall = popNow > 36 ? (1 - sewageRatio) : 0;
 
   let amenitySum = 0, pollutionSum = 0;
   for (const h of houses) {
@@ -409,17 +554,22 @@ function computeStats() {
   happiness -= (1 - utility) * 28;
   happiness -= unemployment * 22;
   happiness -= Math.min(6, disconnected * 1.3);
+  happiness -= serviceShortfall * 20;
+  happiness -= sewageShortfall * 10;
   if (state.money < 0) happiness -= 8;
   if (houseCount === 0) happiness -= 8;
   happiness = clamp(Math.round(happiness), 0, 100);
 
-  // مالیات مسکونی با شادکامی بیشتر می‌شود؛ درآمد فروشگاه‌ها و کارگاه‌ها هم سخاوتمندانه‌تر است
+  // مالیات مسکونی با شادکامی بیشتر می‌شود؛ درآمد فروشگاه‌ها، اداره‌ها و کارگاه‌ها هم سخاوتمندانه‌تر است
   const taxRate = 2.4 + 1.8 * (happiness / 100);
   const resIncomeExact = state.pop * taxRate;
-  const shopIncomeExact = revenuePotential.shop * utility * jobFill;
-  const factoryIncomeExact = revenuePotential.factory * utility * jobFill;
-  const mineIncomeExact = revenuePotential.mine * utility * jobFill;
-  const bizIncomeExact = shopIncomeExact + factoryIncomeExact + mineIncomeExact;
+  const baseFactor = utility * jobFill;
+  const shopIncomeExact = revenuePotential.shop * baseFactor * shopFactor;
+  const factoryIncomeExact = revenuePotential.factory * baseFactor * factoryFactor;
+  const mineIncomeExact = revenuePotential.mine * baseFactor;
+  const officeIncomeExact = revenuePotential.office * baseFactor;
+  const resourceIncomeExact = revenuePotential.resource * baseFactor;
+  const bizIncomeExact = shopIncomeExact + factoryIncomeExact + mineIncomeExact + officeIncomeExact + resourceIncomeExact;
   const gross = Math.round(resIncomeExact + bizIncomeExact);
   const upkeep = Math.round(upkeepExact);
   const net = gross - upkeep;
@@ -431,6 +581,8 @@ function computeStats() {
     houseCount,
     popCap,
     jobs,
+    jobsRaw,
+    lostJobs,
     filledJobs,
     workforce,
     jobFill,
@@ -443,6 +595,15 @@ function computeStats() {
     powerRatio,
     waterRatio,
     utility,
+    gridBonus,
+    coalSupply, coalNeed, coalRatio, coalFactor,
+    oilSupply, oilNeed, oilRatio, oilFactor,
+    ironNeed, ironSupply, ironRatio, ironIdle, factoryFactor, shopFactor,
+    idleFactories: ironIdle ? factoryCount : 0,
+    sewageCap, garbageCap, fireCap, policeCap, healthCap,
+    sewageDemand, garbageDemand, fireDemand, policeDemand, healthDemand,
+    sewageRatio, garbageRatio, fireRatio, policeRatio, healthRatio,
+    serviceShortfall, sewageShortfall,
     avgAmenity,
     avgPollution,
     greenScore: clamp(Math.round((avgAmenity / 22) * 100), 0, 100),
@@ -455,6 +616,8 @@ function computeStats() {
     shopIncome: Math.round(shopIncomeExact),
     factoryIncome: Math.round(factoryIncomeExact),
     mineIncome: Math.round(mineIncomeExact),
+    officeIncome: Math.round(officeIncomeExact),
+    resourceIncome: Math.round(resourceIncomeExact),
     bizIncome: Math.round(bizIncomeExact),
     gross,
     upkeep,
@@ -482,6 +645,14 @@ function canPlace(type, x, y) {
   if (t.b) return { ok: false, reason: 'این زمین قبلاً ساخته شده است.' };
   const def = DEFS[type];
   if (state.money < def.cost) return { ok: false, reason: 'سکه کافی نداری!' };
+  if (def.needsDeposit) {
+    if (t.dep !== def.needsDeposit) {
+      return { ok: false, reason: `فقط روی ذخیره‌ی ${DEPOSITS[def.needsDeposit].name} می‌شود ساخت.` };
+    }
+  }
+  if (def.needsWater) {
+    if (!hasAdjacentWater(x, y)) return { ok: false, reason: 'باید کنار رودخانه یا دریاچه باشد.' };
+  }
   if (def.requiresRoad && !hasAdjacentRoad(x, y)) return { ok: false, reason: 'باید کنار جاده باشد.' };
   return { ok: true };
 }
@@ -547,7 +718,7 @@ function tryUpgrades() {
     if (def.requiresRoad && !hasAdjacentRoad(b.x, b.y)) continue;
 
     let ok = false;
-    if (b.type === 'house') {
+    if (isResidentialDef(def)) {
       const loc = localAround(b.x, b.y);
       const needScore = b.level === 1 ? 3 : 8;
       const needHappy = b.level === 1 ? 58 : 68;
@@ -579,7 +750,7 @@ function getUpgradeInfo(b) {
   const checks = [];
   checks.push({ label: 'دسترسی به جاده', ok: hasRoad });
   checks.push({ label: 'برق و آب کافی', ok: st.utility >= 0.95 });
-  if (b.type === 'house') {
+  if (isResidentialDef(def)) {
     const loc = localAround(b.x, b.y);
     const needScore = b.level === 1 ? 3 : 8;
     const needHappy = b.level === 1 ? 58 : 68;

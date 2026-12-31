@@ -39,6 +39,7 @@ function selectTool(type, opts = {}) {
     return;
   }
   state.tool = type;
+  if (typeof syncToolCatFor === 'function') syncToolCatFor(type);
   if (type !== 'hand') {
     state.selected = null;
     UI.inspSig = '';

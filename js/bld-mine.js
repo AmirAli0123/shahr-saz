@@ -132,30 +132,118 @@ function drawMine(ctx, b, cx, cy, opts = {}) {
   const wallLen = Math.hypot(rx, ry);
 
   if (lit) {
-    // ۱) فانوس‌های دو طرف دهانه‌ی تونل
+    // نورپردازی تازه‌ی معدن: هاله‌های گرادیانی کش‌شده + مخروط نورافکن‌ها + نور گرم تونل و کلبه
+    const lite = typeof Perf !== 'undefined' && Perf.lite;
+    const now = typeof View !== 'undefined' ? (View.time || 0) : 0;
+    const warm = (typeof glowSprite === 'function') ? glowSprite('255,188,96') : null;
+    const amber = (typeof glowSprite === 'function') ? glowSprite('255,154,72') : null;
+    const red = (typeof glowSprite === 'function') ? glowSprite('255,92,68') : null;
+    const blob = (spr, x, y, w, h) => {
+      if (!lite && spr) ctx.drawImage(spr, x - w / 2, y - h / 2, w, h);
+      else fillCircle(ctx, x, y, Math.max(4, Math.min(w, h) * 0.32), 'rgba(255,196,108,.15)');
+    };
+    // ۱) دهانه‌ی تونل: نور گرمی که از داخل تونل بیرون می‌ریزد
+    const mouthP = lerpPt(W, Sp, (t0 + t1) / 2);
+    const eh = h1 - 3.2;
+    ctx.save();
+    if (!lite) {
+      const tg = ctx.createLinearGradient(mouthP[0], mouthP[1] - eh, mouthP[0] + 6, mouthP[1] + 9);
+      tg.addColorStop(0, 'rgba(255,206,120,.05)');
+      tg.addColorStop(0.55, 'rgba(255,196,104,.3)');
+      tg.addColorStop(1, 'rgba(255,186,92,0)');
+      ctx.fillStyle = tg;
+      ctx.beginPath();
+      ctx.moveTo(lerpPt(W, Sp, t0)[0], lerpPt(W, Sp, t0)[1] - eh + 1);
+      ctx.lineTo(lerpPt(W, Sp, t1)[0], lerpPt(W, Sp, t1)[1] - eh + 1);
+      ctx.lineTo(mouthP[0] + 15, mouthP[1] + 11);
+      ctx.lineTo(mouthP[0] - 13, mouthP[1] + 10);
+      ctx.closePath(); ctx.fill();
+    }
+    ctx.restore();
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    blob(amber, mouthP[0], mouthP[1] - eh * 0.4, 46, 52);
+    ctx.restore();
+    // ۲) فانوس‌های دو طرف دهانه‌ی تونل با هاله‌ی نرم و رشته‌ی نور
     for (const tt of [t0 - 0.07, t1 + 0.07]) {
       const q = lerpPt(W, Sp, tt);
-      fillCircle(ctx, q[0], q[1] - 11, 8, 'rgba(255,190,96,.2)');
-      fillCircle(ctx, q[0], q[1] - 11, 2.8, '#ffe6a8');
+      blob(warm, q[0], q[1] - 11, 34, 34);
+      if (!lite) {
+        strokeLine(ctx, q[0], q[1] - 10, q[0], q[1] - 1, 'rgba(255,206,128,.22)', 2.4);
+      }
+      fillCircle(ctx, q[0], q[1] - 11, 2.8, '#3b3129');
+      fillCircle(ctx, q[0], q[1] - 11, 1.9, '#ffe9b2');
     }
-    // ۲) چراغ چشمک‌زن بالای برج چاه
+    // ۳) چراغ چشمک‌زن قرمز بالای برج چاه (نور گردان)
     const hx = cx + S.headX, hy = cy + S.headBase;
-    fillCircle(ctx, hx, hy - S.headH - 9, 6.4, 'rgba(255,96,72,.24)');
-    fillCircle(ctx, hx, hy - S.headH - 9, 2.4, '#ff8a6c');
-    // ۳) پنجره‌ی کلبه‌ی سرکارگر
+    const pulse = 0.5 + 0.5 * Math.sin(now * 2.6 + 0.6);
+    blob(red, hx, hy - S.headH - 9, 34 + pulse * 12, 34 + pulse * 12);
+    if (!lite && red) {
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.globalAlpha = 0.1 + pulse * 0.12;
+      const cone = ctx.createLinearGradient(hx, hy - S.headH - 9, hx + 22, hy - S.headH - 9);
+      cone.addColorStop(0, 'rgba(255,110,82,.8)'); cone.addColorStop(1, 'rgba(255,110,82,0)');
+      ctx.fillStyle = cone;
+      ctx.beginPath();
+      ctx.moveTo(hx, hy - S.headH - 10);
+      ctx.lineTo(hx + 30, hy - S.headH - 20);
+      ctx.lineTo(hx + 30, hy - S.headH + 8);
+      ctx.closePath(); ctx.fill();
+      ctx.restore();
+    }
+    fillCircle(ctx, hx, hy - S.headH - 9, 2.6, '#ff9274');
+    fillCircle(ctx, hx - 0.6, hy - S.headH - 9.8, 0.9, '#ffe0d2');
+    // ۴) پنجره‌ی کلبه‌ی سرکارگر با هاله‌ی گرم و بازتاب روی زمین
     const sg = prism(ctx, cx + S.shedX, cy + S.shedY, S.shedF, 10, { left: wood, right: '#8f6c4a', top: '#c9a57c' }, { noTop: true, edge: false });
     const wm = lerpPt(sg.W, sg.S, 0.52);
-    fillCircle(ctx, wm[0], wm[1] - 6.5, 9, 'rgba(255,196,104,.2)');
-    pane(ctx, sg.W, sg.S, 0.34, 0.72, 4, 8.2, true);
-    // ۴) نورافکن‌های محوطه در سطح‌های بالا
-    if (lvl >= 2) {
-      for (const q of [[cx + rx * 0.12, cy + ry * 0.78], [cx - rx * 0.62, cy - 2]]) {
-        fillCircle(ctx, q[0], q[1] - 2, 10, 'rgba(255,220,150,.13)');
-        fillCircle(ctx, q[0], q[1] - 2, 2.2, '#fff0c4');
-      }
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    blob(warm, wm[0] - 2, wm[1] - 5, 42, 38);
+    ctx.restore();
+    if (!lite) {
+      // مخروط نوری که از پنجره به حیاط می‌ریزد
+      ctx.save();
+      ctx.globalAlpha = 0.2;
+      const cg = ctx.createLinearGradient(wm[0], wm[1] - 7, wm[0] - 12, wm[1] + 10);
+      cg.addColorStop(0, 'rgba(255,204,116,.85)'); cg.addColorStop(1, 'rgba(255,196,100,0)');
+      ctx.fillStyle = cg;
+      ctx.beginPath();
+      ctx.moveTo(wm[0] + 3, wm[1] - 8);
+      ctx.lineTo(wm[0] - 10, wm[1] + 9);
+      ctx.lineTo(wm[0] + 7, wm[1] + 11);
+      ctx.closePath(); ctx.fill();
+      ctx.restore();
     }
-    // ۵) برق طلا در شب
-    fillCircle(ctx, cx + rx * 0.56, cy + ry * 0.34 - 1, 2.2, 'rgba(255,214,120,.55)');
+    pane(ctx, sg.W, sg.S, 0.34, 0.72, 4, 8.2, true);
+    // ۵) نورافکن‌های محوطه: روی لبه‌ی صخره و کنار توده‌ی سنگ
+    const floods = [[cx + rx * 0.12, cy + ry * 0.78, 46, 0.2]];
+    if (lvl >= 2) floods.push([cx - rx * 0.62, cy - 2, 40, 0.18]);
+    for (const [fx, fy, spread, a] of floods) {
+      blob(warm, fx, fy - 2, spread, spread * 0.72);
+      if (!lite) {
+        ctx.save();
+        const fg = ctx.createLinearGradient(fx, fy - 14, fx, fy + 10);
+        fg.addColorStop(0, `rgba(255,226,160,${a})`);
+        fg.addColorStop(1, 'rgba(255,214,138,0)');
+        ctx.fillStyle = fg;
+        ctx.beginPath();
+        ctx.moveTo(fx - 2, fy - 14);
+        ctx.lineTo(fx + 2.5, fy - 14);
+        ctx.lineTo(fx + 13, fy + 9);
+        ctx.lineTo(fx - 12, fy + 9);
+        ctx.closePath(); ctx.fill();
+        ctx.restore();
+      }
+      fillCircle(ctx, fx, fy - 14.6, 2.3, '#ffe8b0');
+    }
+    // ۶) برق طلا و سنگ‌های قیمتی در شب (جرقه‌های ریزی که آرام چشمک می‌زنند)
+    const glint = 0.45 + 0.35 * Math.sin(now * 3.4 + (b.seed || 0));
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    fillCircle(ctx, cx + rx * 0.56, cy + ry * 0.34 - 1, 2.2, `rgba(255,214,120,${0.3 + glint * 0.4})`);
+    fillCircle(ctx, cx - rx * 0.5, cy - h1 + 1, 1.8, `rgba(255,214,120,${0.18 + glint * 0.3})`);
+    ctx.restore();
     return;
   }
 

@@ -315,8 +315,16 @@ h1, h2, h3, p { margin: 0; }
 .dock-desc { overflow: hidden; font-size: 11px; color: var(--ink-soft); white-space: nowrap; text-overflow: ellipsis; }
 .dock-info-side { display: flex; align-items: center; gap: 4px; flex: none; font-size: 9.5px; color: var(--muted); white-space: nowrap; }
 kbd { padding: 1px 5px; border-radius: 5px; background: rgba(25, 49, 46, .08); box-shadow: inset 0 -1px 0 rgba(25, 49, 46, .12); font-family: inherit; font-size: 9px; font-weight: 700; color: var(--ink-soft); }
-.tools { display: flex; gap: 6px; overflow-x: auto; padding: 2px 1px 0; scrollbar-width: none; }
+.tool-cats { display: flex; gap: 5px; overflow-x: auto; padding: 0 1px 8px; scrollbar-width: none; }
+.tool-cats::-webkit-scrollbar { display: none; }
+.cat-tab { display: inline-flex; align-items: center; gap: 5px; flex: 0 0 auto; padding: 5px 10px 5px 9px; border: 1px solid rgba(25, 49, 46, .08); border-radius: 99px; background: rgba(255, 255, 255, .42); color: var(--ink-soft); font-family: inherit; font-size: 10.5px; font-weight: 700; white-space: nowrap; cursor: pointer; transition: background .16s, color .16s, box-shadow .16s, transform .16s; }
+.cat-tab .ic { width: 13px; height: 13px; }
+.cat-tab:hover { background: rgba(255, 255, 255, .82); color: var(--ink); }
+.cat-tab:active { transform: scale(.96); }
+.cat-tab.active { background: linear-gradient(150deg, #248d81, #155f58); color: #fff7e6; border-color: rgba(255, 255, 255, .22); box-shadow: 0 7px 15px -7px rgba(18, 86, 79, .65), inset 0 1px 0 rgba(255, 255, 255, .2); }
+.tools { display: flex; gap: 6px; overflow-x: auto; padding: 2px 1px 0; scrollbar-width: none; scroll-behavior: smooth; }
 .tools::-webkit-scrollbar { display: none; }
+.tool.cat-off { display: none; }
 .tool { position: relative; display: flex; flex: 0 0 auto; flex-direction: column; align-items: center; gap: 3px; width: 72px; padding: 8px 3px 6px; border: 1px solid rgba(25, 49, 46, .06); border-radius: 16px; background: rgba(255, 255, 255, .43); color: var(--ink); cursor: pointer; transition: transform .18s cubic-bezier(.2, .8, .2, 1), background .18s, box-shadow .18s, border-color .18s; }
 .tool:hover { background: rgba(255, 255, 255, .82); box-shadow: 0 8px 18px -8px rgba(25, 49, 46, .38); transform: translateY(-3px); }
 .tool.active { border-color: rgba(255, 255, 255, .25); background: linear-gradient(150deg, #248d81, #155f58); color: #fff9ec; box-shadow: 0 11px 22px -8px rgba(18, 86, 79, .7), inset 0 1px 0 rgba(255, 255, 255, .2); transform: translateY(-3px); }
